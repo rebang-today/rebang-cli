@@ -41,14 +41,14 @@ type SearchResult struct {
 }
 
 // SearchWindow 把 --days 转换为服务端的 time_range 参数。
-// 0 表示使用服务端默认值（普通用户当天，会员一年）。
+// 0 表示使用服务端默认值；1、3、7、30、90、365 是服务端的固定范围（普通用户可用 1 和 3），其余天数为自定义日期。
 func SearchWindow(days int, now time.Time) (timeRange, start, end string, err error) {
 	switch days {
 	case 0:
 		return "", "", "", nil
 	case 1:
 		return "today", "", "", nil
-	case 7, 30, 90, 365:
+	case 3, 7, 30, 90, 365:
 		return strconv.Itoa(days) + "d", "", "", nil
 	}
 	if days < 0 || days > 365 {
@@ -111,12 +111,15 @@ func newSearchCmd(a *App) *cobra.Command {
 		Short: "搜索热榜条目",
 		Long: `搜索热榜条目。
 
-普通用户只能搜索当天；搜索更早的时间、指定来源或按时间排序需要会员，
-否则返回退出码 4（membership_required）。`,
+需要登录。普通用户默认搜索近 3 天，也可以只搜当天（--days 1）、指定来源、按时间排序；
+搜索更早的时间需要会员，否则返回退出码 4（membership_required）。`,
 		Example: `  rebang search 大模型
   rebang search 英伟达 --days 7 --source weibo --source zhihu -o json`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireLogin(); err != nil {
+				return err
+			}
 			q := strings.TrimSpace(strings.Join(args, " "))
 			if q == "" {
 				return errs.Usage("关键词不能为空")
@@ -167,7 +170,7 @@ func newSearchCmd(a *App) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().IntVar(&days, "days", 0, "搜索最近 N 天（1~365，默认当天，会员可用更长时间）")
+	cmd.Flags().IntVar(&days, "days", 0, "搜索最近 N 天（1~365；默认普通用户近 3 天、会员近一年，普通用户只能用 1 或 3）")
 	cmd.Flags().StringSliceVar(&sources, "source", nil, "限定来源（Tab KEY），可重复或用逗号分隔")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "最多返回条数（1~200）")
 	cmd.Flags().StringVar(&sort, "sort", "", "排序：relevance（默认）或 latest")

@@ -9,7 +9,11 @@ import (
 	"github.com/rebang-today/rebang-cli/internal/errs"
 )
 
-const summaryKey = "0123456789abcdef0123456789abcdef"
+const (
+	summaryKey = "0123456789abcdef0123456789abcdef"
+	quotaKey   = "1123456789abcdef0123456789abcdef"
+	usedUpKey  = "2123456789abcdef0123456789abcdef"
+)
 
 func TestSummaryText(t *testing.T) {
 	h := newHarness(t)
@@ -64,13 +68,11 @@ func TestSummaryExitCodes(t *testing.T) {
 	h := newHarness(t)
 	other := strings.Repeat("f", 32)
 
-	// 未登录也能查询，请求不带令牌。
-	out, stderr, code := h.run(false, "summary", summaryKey)
-	if code != 0 || !strings.Contains(out, "summary_short") {
+	// 未登录：直接退出码 3，不发请求。
+	n := len(h.api.requests)
+	_, stderr, code := h.run(false, "summary", summaryKey)
+	if code != errs.ExitAuth || len(h.api.requests) != n {
 		t.Fatal(code, stderr)
-	}
-	if r := h.api.requests[len(h.api.requests)-1]; r.Header.Get("Authorization") != "" {
-		t.Fatal("未登录不应带令牌")
 	}
 
 	// 参数错误。
@@ -97,5 +99,30 @@ func TestSummaryExitCodes(t *testing.T) {
 	t.Setenv(credentials.EnvToken, "rb_cli_bad")
 	if _, _, code := h.run(false, "summary", summaryKey); code != errs.ExitAuth {
 		t.Fatal(code)
+	}
+}
+
+func TestSummaryQuota(t *testing.T) {
+	h := newHarness(t)
+	t.Setenv(credentials.EnvToken, "rb_cli_valid")
+	out, _, code := h.run(false, "summary", quotaKey)
+	var v SummaryResult
+	decode(t, out, &v)
+	if code != 0 || v.Quota == nil || v.Quota.Limit != 3 || v.Quota.Remaining != 2 {
+		t.Fatalf("JSON 应带额度：%s", out)
+	}
+	if out, _, _ := h.run(true, "summary", quotaKey); !strings.Contains(out, "今天还可免费查看 2 条 AI 总结（每天 3 条）") {
+		t.Fatalf("表格输出应提示剩余次数\n%s", out)
+	}
+	// 有额度信息的会员返回里没有 quota 字段。
+	if out, _, _ := h.run(false, "summary", summaryKey); strings.Contains(out, "quota") {
+		t.Fatal(out)
+	}
+	// 免费次数用完：会员退出码 4。
+	_, stderr, code := h.run(false, "summary", usedUpKey)
+	var e struct{ Error errs.Error }
+	decode(t, stderr, &e)
+	if code != errs.ExitMembership || e.Error.Code != errs.CodeMembershipRequired || !strings.Contains(e.Error.Message, "免费 AI 总结已用完") {
+		t.Fatal(code, stderr)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rebang-today/rebang-cli/internal/api"
+	"github.com/rebang-today/rebang-cli/internal/credentials"
 	"github.com/rebang-today/rebang-cli/internal/golden"
 	"github.com/rebang-today/rebang-cli/internal/ui"
 )
@@ -73,6 +74,7 @@ func TestTokenExpiry(t *testing.T) {
 // 人看的 table 输出快照：列表、搜索、帮助。
 func TestHumanTablesGolden(t *testing.T) {
 	h := newHarness(t)
+	t.Setenv(credentials.EnvToken, "rb_cli_valid")
 	var b strings.Builder
 	for _, args := range [][]string{
 		{"menus"},

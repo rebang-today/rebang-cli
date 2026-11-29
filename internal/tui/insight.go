@@ -1,116 +1,25 @@
 package tui
 
 import (
-	"errors"
 	"regexp"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/mattn/go-runewidth"
 
-	"github.com/rebang-today/rebang-cli/internal/api"
 	"github.com/rebang-today/rebang-cli/internal/summary"
-	"github.com/rebang-today/rebang-cli/internal/ui"
 )
 
-// AI 总结（D-26）：预览区显示完整总结。
-//
-// 列表加载后批量查询本页条目是否有总结，结果按 item_key 缓存；光标在有总结的条目上停下约 200ms
-// 后才请求完整总结（按 item_key 缓存），请求期间先显示一句话总结。
-
-// errNoSummary 表示条目暂无 AI 总结（服务端 404）。
-var errNoSummary = errors.New("暂无 AI 总结")
+// 预览（D-26）：榜单下方显示选中条目的元信息、命中与简介。
+// AI 总结暂不在交互界面显示：服务端改为登录后按次数查看，等规则稳定后再接入；命令行 rebang summary 不受影响。
 
 const (
 	// previewMinHeight 是在榜单下方显示预览所需的最小终端高度。
 	previewMinHeight = 24
 	// previewMinRows 是下方预览区最少的行数（含分隔线）。
 	previewMinRows = 6
-	// insightWait 是光标停下后到请求完整总结之间的等待时间。
-	insightWait = 200 * time.Millisecond
 )
-
-type (
-	shortsMsg struct {
-		keys []string
-		res  map[string]string
-		err  error
-	}
-	insightMsg struct {
-		key string
-		in  *api.Insight
-		err error
-	}
-	// insightWaitMsg 是光标停下后请求完整总结的定时，seq 过期时丢弃。
-	insightWaitMsg struct {
-		seq int
-		key string
-	}
-)
-
-// insightEntry 是按 item_key 缓存的完整总结。
-type insightEntry struct {
-	loading bool
-	in      *api.Insight
-	err     error
-}
-
-// previewLoading 表示预览正在加载完整总结，需要转圈动画。
-func (m *model) previewLoading() bool {
-	it, ok := m.selected()
-	if !ok || !m.previewShown() {
-		return false
-	}
-	e := m.insights[it.key]
-	return e != nil && e.loading
-}
-
-// canInsight 表示可以查询 AI 总结。接口不要求登录；登录失效（服务端返回 401）后不再请求，
-// 避免带着失效的令牌反复失败。
-func (m *model) canInsight() bool { return !m.expired }
-
-// loadShorts 批量查询本页还没查过的 item_key。
-func (m *model) loadShorts() tea.Cmd {
-	if !m.canInsight() {
-		return nil
-	}
-	var keys []string
-	seen := map[string]bool{}
-	for _, it := range m.items {
-		if it.key != "" && !m.shortSeen[it.key] && !seen[it.key] {
-			seen[it.key] = true
-			keys = append(keys, it.key)
-		}
-	}
-	if len(keys) == 0 {
-		return nil
-	}
-	src := m.opt.Source
-	return func() tea.Msg {
-		c, cancel := ctx()
-		defer cancel()
-		res, err := src.InsightShorts(c, keys)
-		return shortsMsg{keys, res, err}
-	}
-}
-
-// onShorts 合并批量结果；失败时静默，下次刷新再查。
-func (m *model) onShorts(msg shortsMsg) {
-	if msg.err != nil {
-		if isAuth(msg.err) {
-			m.markExpired()
-		}
-		return
-	}
-	for _, k := range msg.keys {
-		m.shortSeen[k] = true
-	}
-	for k, v := range msg.res {
-		m.shorts[k] = ui.CleanText(v)
-	}
-}
 
 // ---- 预览 ----
 
@@ -185,53 +94,10 @@ func (m *model) previewOverflows() bool {
 	return h > 0 && len(m.previewContent(w)) > h
 }
 
-// syncPreview 在选中条目变化时让预览回到顶部，并在光标停下约 200ms 后请求完整总结。
-func (m *model) syncPreview() tea.Cmd {
-	it, _ := m.selected()
-	if it.key != m.pvKey {
-		m.pvKey, m.pvOff, m.pvWait = it.key, 0, ""
-		m.insSeq++
-	}
-	k := it.key
-	if k == "" || m.pvWait == k || !m.canInsight() || !m.previewShown() {
-		return nil
-	}
-	if _, has := m.shorts[k]; !has || m.insights[k] != nil {
-		return nil
-	}
-	m.pvWait = k
-	seq := m.insSeq
-	return tea.Tick(insightWait, func(time.Time) tea.Msg { return insightWaitMsg{seq, k} })
-}
-
-// loadInsight 在定时到达且光标仍停在该条目上时请求完整总结。
-func (m *model) loadInsight(msg insightWaitMsg) tea.Cmd {
-	if msg.seq != m.insSeq || m.pvKey != msg.key || m.insights[msg.key] != nil || !m.canInsight() {
-		return nil
-	}
-	m.insights[msg.key] = &insightEntry{loading: true}
-	src, key := m.opt.Source, msg.key
-	return func() tea.Msg {
-		c, cancel := ctx()
-		defer cancel()
-		in, err := src.Insight(c, key)
-		return insightMsg{key, in, err}
-	}
-}
-
-func (m *model) onInsight(msg insightMsg) {
-	e := &insightEntry{in: msg.in, err: msg.err}
-	if msg.err == nil && msg.in == nil {
-		e.err = errNoSummary
-	}
-	m.insights[msg.key] = e
-	if msg.err != nil && isAuth(msg.err) {
-		m.markExpired()
-	}
-	if msg.in != nil {
-		if s := ui.CleanText(msg.in.SummaryShort); s != "" {
-			m.shorts[msg.key] = s
-		}
+// syncPreview 在选中条目变化时让预览回到顶部。
+func (m *model) syncPreview() {
+	if it, _ := m.selected(); it.key != m.pvKey {
+		m.pvKey, m.pvOff = it.key, 0
 	}
 }
 
@@ -247,15 +113,15 @@ func metaText(it row) string {
 }
 
 var (
-	styleInsightHead = lipgloss.NewStyle().Foreground(colorAccent).Bold(true)
+	stylePreviewHead = lipgloss.NewStyle().Foreground(colorAccent).Bold(true)
 	styleQuote       = lipgloss.NewStyle().Foreground(colorQuote)
 	colorQuote       = lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#8B93A7"}
 	styleBold        = lipgloss.NewStyle().Bold(true)
 )
 
-func insightStyle() summary.Style {
+func previewStyle() summary.Style {
 	return summary.Style{
-		Heading: func(s string) string { return styleInsightHead.Render(s) },
+		Heading: func(s string) string { return stylePreviewHead.Render(s) },
 		Label:   func(s string) string { return styleBold.Render(s) },
 		Bold:    func(s string) string { return styleBold.Render(s) },
 		Quote:   func(s string) string { return styleQuote.Render(s) },
@@ -263,14 +129,14 @@ func insightStyle() summary.Style {
 	}
 }
 
-// previewContent 返回预览的全部正文行（宽 w，未截取翻页窗口）：元信息、命中，
-// “AI 总结”（一句话总结与各分区），“简介”（描述）；都没有时为“暂无摘要”。
+// previewContent 返回预览的全部正文行（宽 w，未截取翻页窗口）：元信息、命中、“简介”（描述）；
+// 没有简介时为“暂无摘要”。
 func (m *model) previewContent(w int) []string {
 	it, ok := m.selected()
 	if !ok || w <= 0 {
 		return nil
 	}
-	st := insightStyle()
+	st := previewStyle()
 	var out []string
 	add := func(lines ...summary.Line) { out = append(out, summary.Render(lines, w, st)...) }
 	if m.previewFull() {
@@ -285,23 +151,6 @@ func (m *model) previewContent(w int) []string {
 	if mt := matchText(it); mt != "" {
 		add(summary.Line{Kind: summary.Para, Label: "命中：", Text: mt})
 	}
-	short, has := m.shorts[it.key]
-	if has && short != "" {
-		out = append(out, "")
-		add(summary.Line{Kind: summary.Heading, Text: "AI 总结"}, summary.Line{Kind: summary.Para, Text: short})
-		switch e := m.insights[it.key]; {
-		case e == nil || e.loading:
-			if m.canInsight() {
-				out = append(out, "", styleDim.Render(m.spinner()+" 加载中…"))
-			}
-		case e.in != nil:
-			if sec := summary.Sections(e.in.ParseDetail()); len(sec) > 0 {
-				out = append(out, "")
-				add(sec...)
-			}
-		}
-		// 出错时只显示一句话总结，不显示错误。
-	}
 	desc := it.desc
 	if placeholderOnly(desc) {
 		desc = ""
@@ -310,7 +159,7 @@ func (m *model) previewContent(w int) []string {
 		out = append(out, "")
 		add(summary.Line{Kind: summary.Heading, Text: "简介"}, summary.Line{Kind: summary.Para, Text: desc})
 	}
-	if (!has || short == "") && desc == "" {
+	if desc == "" {
 		out = append(out, "", styleDim.Render("暂无摘要"))
 	}
 	return out

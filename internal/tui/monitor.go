@@ -160,7 +160,7 @@ func (m *model) onMonitor(msg monitorMsg) tea.Cmd {
 	m.mon.cursor, m.mon.hasMore = msg.page.NextCursor, msg.page.HasMore && msg.page.NextCursor != ""
 	m.restoreCursor(keep)
 	m.setMonitorNotice()
-	return tea.Batch(m.loadShorts(), m.maybeMore())
+	return m.maybeMore()
 }
 
 func (m *model) setMonitorNotice() {
@@ -237,7 +237,7 @@ func (m *model) onMonitorMore(msg monitorMoreMsg) tea.Cmd {
 	m.addHits(msg.page.Items)
 	m.mon.cursor, m.mon.hasMore = msg.page.NextCursor, msg.page.HasMore && msg.page.NextCursor != "" && len(msg.page.Items) > 0
 	m.clamp()
-	return tea.Batch(m.loadShorts(), m.maybeMore())
+	return m.maybeMore()
 }
 
 // loadMonitorUnread 只刷新未读数（进入“订阅”时用于左栏的总未读数）。

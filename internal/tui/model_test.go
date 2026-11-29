@@ -33,13 +33,6 @@ type fakeSource struct {
 	acctErr   error
 	manifest  *update.Manifest
 	installed string
-	// AI 总结：shorts 为批量结果，insights 为详情，缺失表示暂无总结。
-	shorts       map[string]string
-	shortsErr    error
-	shortsCalls  [][]string
-	insights     map[string]*api.Insight
-	insightErr   error
-	insightCalls []string
 	// 内容监控：monHits 是全部命中内容，按 cursor（偏移量）分页。
 	monPlans     []api.MonitorPlan
 	monUnread    *api.MonitorUnread
@@ -145,29 +138,6 @@ func (f *fakeSource) Search(_ context.Context, q string, _ int) (*cli.SearchResu
 	return &cli.SearchResult{Query: q, Items: f.search}, nil
 }
 func (f *fakeSource) Account(context.Context) (*cli.AccountView, error) { return f.account, f.acctErr }
-func (f *fakeSource) InsightShorts(_ context.Context, keys []string) (map[string]string, error) {
-	f.shortsCalls = append(f.shortsCalls, keys)
-	if f.shortsErr != nil {
-		return nil, f.shortsErr
-	}
-	out := map[string]string{}
-	for _, k := range keys {
-		if v, ok := f.shorts[k]; ok {
-			out[k] = v
-		}
-	}
-	return out, nil
-}
-func (f *fakeSource) Insight(_ context.Context, key string) (*api.Insight, error) {
-	f.insightCalls = append(f.insightCalls, key)
-	if f.insightErr != nil {
-		return nil, f.insightErr
-	}
-	if in, ok := f.insights[key]; ok {
-		return in, nil
-	}
-	return nil, errNoSummary
-}
 func (f *fakeSource) CheckUpdate(context.Context) (*update.Manifest, error) {
 	return f.manifest, nil
 }
@@ -526,7 +496,7 @@ func TestOpenCopyAndRefresh(t *testing.T) {
 func TestSearchAndBack(t *testing.T) {
 	f := newFake()
 	f.search = []cli.SearchResultItem{{Title: "搜索结果", URL: "https://example.com/r", SourceName: "知乎"}}
-	m := start(t, f, Options{})
+	m := start(t, f, Options{LoggedIn: true})
 	key(t, m, "/", "q", "a", "i", "enter")
 	if f.searchQ != "qai" || m.searchQ != "qai" {
 		t.Fatalf("搜索词 = %q", f.searchQ)
@@ -1106,7 +1076,7 @@ func TestRemovedKeys(t *testing.T) {
 // TestHints 底部提示分左栏、榜单两种；放不下时从后往前去掉，? 与 q 始终保留。
 func TestHints(t *testing.T) {
 	f := newFake()
-	m := start(t, f, Options{})
+	m := start(t, f, Options{LoggedIn: true})
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 20})
 	key(t, m, "j")
 	settle(t, m)
@@ -1191,7 +1161,6 @@ func TestHintsPreview(t *testing.T) {
 	st := func() string { return strings.TrimSpace(golden.StripANSI(m.statusLine())) }
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	key(t, m, "l")
-	waitInsight(t, m)
 	if !strings.Contains(st(), "↵ 打开  空格 翻预览") {
 		t.Fatalf("内容放不下时提示翻预览：%q", st())
 	}
@@ -1208,5 +1177,26 @@ func TestHintsPreview(t *testing.T) {
 	key(t, m, "p")
 	if want := "↑↓ 换条  空格 翻页  p/esc 返回  ? 帮助  q 退出"; !strings.HasSuffix(st(), want) {
 		t.Fatalf("整栏预览提示：%q", st())
+	}
+}
+
+// TestSearchRequiresLogin：搜索需要登录，未登录时不打开搜索框也不请求；未登录时的 401 不算登录失效。
+func TestSearchRequiresLogin(t *testing.T) {
+	f := newFake()
+	m := start(t, f, Options{})
+	key(t, m, "/")
+	if m.searching || f.searchQ != "" || !m.isError || !strings.Contains(m.message, "搜索需要登录，退出后运行 rebang auth login") {
+		t.Fatalf("未登录时应提示登录：searching=%v q=%q msg=%q", m.searching, f.searchQ, m.message)
+	}
+	m.fail(errs.Unauthorized(""))
+	if m.expired || strings.Contains(m.message, "失效") {
+		t.Fatalf("未登录时的 401 不应标记失效：%q", m.message)
+	}
+
+	m2 := start(t, newFake(), Options{LoggedIn: true})
+	m2.markExpired()
+	key(t, m2, "/")
+	if m2.searching || !strings.Contains(m2.message, "登录已失效") {
+		t.Fatalf("登录失效后应提示重新登录：%q", m2.message)
 	}
 }

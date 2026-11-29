@@ -83,9 +83,14 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/v1/item/search/options":
 		ok(map[string]any{"timezone": "Asia/Shanghai", "tabs": []map[string]any{{"key": "weibo", "name": "微博"}}})
 	case "/v1/item/search":
+		// 需要登录；非会员可以筛选来源、排序，时间只能是当天或近 3 天。
+		if !authed {
+			fail(401, 1004, "unauthorized")
+			return
+		}
 		q := r.URL.Query()
-		if (q.Get("time_range") != "" && q.Get("time_range") != "today") || len(q["tab_keys"]) > 0 {
-			if !(authed && f.vip) {
+		if tr := q.Get("time_range"); (tr != "" && tr != "today" && tr != "3d") || q.Get("start_date") != "" {
+			if !f.vip {
 				fail(400, 1018, "user not vip")
 				return
 			}
@@ -114,12 +119,16 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		ok(map[string]any{"tab_info": []map[string]any{}})
 	case "/v1/item/insight":
-		// 可选登录：不带令牌可以调用，带了失效的令牌返回 401。
-		if !authed && r.Header.Get("Authorization") != "" {
+		// 需要登录；quotaKey 模拟非会员带额度的返回，usedUpKey 模拟免费次数用完。
+		if !authed {
 			fail(401, 1004, "unauthorized")
 			return
 		}
 		switch r.URL.Query().Get("item_key") {
+		case quotaKey:
+			ok(map[string]any{"summary_short": "有额度", "detail": map[string]any{}, "quota": map[string]any{"limit": 3, "remaining": 2}})
+		case usedUpKey:
+			fail(403, 1083, "free quota used up")
 		case summaryKey:
 			w.Write([]byte(`{"code":200,"msg":"ok","data":{"summary_short":"一句**话**总结","detail":{"quotes":["旧"],"reactions":{"mood":"多数支持","voices":[{"by":"网友甲","text":"不错","quote":"原话"}]},"points":["要点**一**"]},"keywords":["k"],"debug":{"model":"m"}}}`))
 		default:
@@ -346,6 +355,11 @@ func TestListLockedNeedsMembership(t *testing.T) {
 
 func TestSearchMembership(t *testing.T) {
 	h := newHarness(t)
+	// 未登录：直接退出码 3。
+	if _, _, code := h.run(false, "search", "大模型"); code != errs.ExitAuth {
+		t.Fatal(code)
+	}
+	t.Setenv(credentials.EnvToken, "rb_cli_valid")
 	out, _, code := h.run(false, "search", "大模型")
 	if code != 0 {
 		t.Fatal(code)
@@ -364,9 +378,15 @@ func TestSearchMembership(t *testing.T) {
 	if e.Error.Code != errs.CodeMembershipRequired || e.Error.Hint == "" {
 		t.Fatal(stderr)
 	}
-	// 会员可以搜索
+	// 非会员可以搜近 3 天、指定来源、按时间排序。
+	if _, stderr, code := h.run(false, "search", "大模型", "--days", "3", "--source", "weibo", "--sort", "latest"); code != 0 {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	if last := h.api.requests[len(h.api.requests)-1].URL.Query(); last.Get("time_range") != "3d" || last.Get("sort") != "latest" {
+		t.Fatal(last)
+	}
+	// 会员可以搜索更早的时间
 	h.api.vip = true
-	t.Setenv(credentials.EnvToken, "rb_cli_valid")
 	_, _, code = h.run(false, "search", "大模型", "--days", "7", "--source", "weibo,zhihu")
 	if code != 0 {
 		t.Fatal(code)
@@ -379,8 +399,11 @@ func TestSearchMembership(t *testing.T) {
 
 func TestSearchWindow(t *testing.T) {
 	now := time.Date(2026, 11, 13, 1, 0, 0, 0, time.UTC) // 北京时间 09:00
-	tr, s, e, err := SearchWindow(3, now)
-	if err != nil || tr != "custom" || s != "2026-11-11" || e != "2026-11-13" {
+	if tr, _, _, _ := SearchWindow(3, now); tr != "3d" {
+		t.Fatal(tr)
+	}
+	tr, s, e, err := SearchWindow(5, now)
+	if err != nil || tr != "custom" || s != "2026-11-09" || e != "2026-11-13" {
 		t.Fatal(tr, s, e, err)
 	}
 	if tr, _, _, _ := SearchWindow(30, now); tr != "30d" {

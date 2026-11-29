@@ -30,7 +30,7 @@ type posState struct {
 	Sources map[string]string `json:"sources,omitempty"`
 	// Subs 按“菜单 ID/来源 key”记录上次手动选中的子榜单 key。
 	Subs map[string]string `json:"subs,omitempty"`
-	// Preview 是双栏底部的 AI 总结预览是否打开，缺省为打开（D-26）。
+	// Preview 是双栏底部的条目预览是否打开，缺省为打开（D-26）。
 	Preview *bool `json:"preview,omitempty"`
 	// MonitorUnread 是内容监控是否只看未读（D-27），缺省为全部。
 	MonitorUnread *bool `json:"monitor_unread,omitempty"`

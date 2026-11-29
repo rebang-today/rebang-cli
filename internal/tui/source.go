@@ -17,10 +17,6 @@ type Source interface {
 	List(ctx context.Context, t listTarget, limit int) (*cli.ListResult, error)
 	Search(ctx context.Context, q string, limit int) (*cli.SearchResult, error)
 	Account(ctx context.Context) (*cli.AccountView, error)
-	// InsightShorts 批量查询一句话总结（可选登录），返回有总结的 item_key。
-	InsightShorts(ctx context.Context, keys []string) (map[string]string, error)
-	// Insight 查询单条完整 AI 总结（可选登录），没有总结时返回 errNoSummary。
-	Insight(ctx context.Context, key string) (*api.Insight, error)
 	// 内容监控（需登录，D-27）。
 	MonitorPlans(ctx context.Context) ([]api.MonitorPlan, error)
 	MonitorUnread(ctx context.Context) (*api.MonitorUnread, error)
@@ -89,29 +85,6 @@ func (s *apiSource) Account(ctx context.Context) (*cli.AccountView, error) {
 	}
 	v := cli.ToAccountView(acct, s.now(), s.web)
 	return &v, nil
-}
-
-func (s *apiSource) InsightShorts(ctx context.Context, keys []string) (map[string]string, error) {
-	res, err := s.client.InsightsBatch(ctx, keys)
-	if err != nil {
-		return nil, api.MapError(err)
-	}
-	out := make(map[string]string, len(res))
-	for k, v := range res {
-		out[k] = v.SummaryShort
-	}
-	return out, nil
-}
-
-func (s *apiSource) Insight(ctx context.Context, key string) (*api.Insight, error) {
-	in, err := s.client.Insight(ctx, key)
-	if api.IsNotFound(err) {
-		return nil, errNoSummary
-	}
-	if err != nil {
-		return nil, api.MapError(err)
-	}
-	return in, nil
 }
 
 func (s *apiSource) MonitorPlans(ctx context.Context) ([]api.MonitorPlan, error) {

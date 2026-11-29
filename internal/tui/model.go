@@ -57,7 +57,7 @@ const (
 // row 是右栏的一行。
 type row struct {
 	title, url, mobile, meta, desc string
-	// key 是条目的 item_key，用于查询 AI 总结；src、when、heat 用于预览的来源、时间、热度。
+	// key 是条目的 item_key，用于识别条目（预览翻页位置等）；src、when、heat 用于预览的来源、时间、热度。
 	key, src, when, heat string
 	// 内容监控的命中内容（D-27）：mon 为 true；unread 为未读；match 是命中词；plans 是命中的计划。
 	mon    bool
@@ -123,18 +123,12 @@ type model struct {
 	lastClickIdx int
 	lastClickPan focus
 
-	// AI 总结（D-26）：shorts 是批量查到的一句话总结，shortSeen 记录已查询过的 item_key（含没有总结的）；
-	// insights 是按 item_key 缓存的完整总结；previewOff 表示宽屏关闭了预览区，pvFull 表示单栏显示整栏预览。
-	// pvKey 是预览中的条目，pvOff 是翻页位置；pvWait 是等待请求完整总结的条目，insSeq 用于丢弃过期的等待。
-	shorts     map[string]string
-	shortSeen  map[string]bool
-	insights   map[string]*insightEntry
+	// 预览（D-26）：previewOff 表示宽屏关闭了预览区，pvFull 表示单栏显示整栏预览；
+	// pvKey 是预览中的条目，pvOff 是翻页位置。
 	previewOff bool
 	pvFull     bool
 	pvKey      string
 	pvOff      int
-	pvWait     string
-	insSeq     int
 
 	// mon 是内容监控的数据与分页状态（D-27）。
 	mon monitorState
@@ -222,9 +216,6 @@ func newModel(opt Options) *model {
 	}
 	return &model{
 		opt:         opt,
-		shorts:      map[string]string{},
-		shortSeen:   map[string]bool{},
-		insights:    map[string]*insightEntry{},
 		previewOff:  mem.Preview != nil && !*mem.Preview,
 		mon:         monitorState{unreadOnly: mem.MonitorUnread != nil && *mem.MonitorUnread},
 		data:        map[int64]*menuData{},
@@ -382,9 +373,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if more := m.maybeMore(); more != nil {
 		cmd = tea.Batch(cmd, more)
 	}
-	if ins := m.syncPreview(); ins != nil {
-		cmd = tea.Batch(cmd, ins)
-	}
+	m.syncPreview()
 	if sig := m.posSignature(); sig != m.posSig {
 		// 启动后第一次得到位置只是恢复记忆，不必写入。
 		if m.posSig != "" {
@@ -401,7 +390,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // busy 表示有正在进行的加载，需要转圈动画。
 func (m *model) busy() bool {
-	if m.loading || m.previewLoading() || (len(m.menus) == 0 && m.menuErr == "") {
+	if m.loading || (len(m.menus) == 0 && m.menuErr == "") {
 		return true
 	}
 	if mn, ok := m.curMenu(); ok && m.menuLoading[mn.ID] {
@@ -506,7 +495,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.listErr = ""
 		m.setList(msg.res)
-		return m, tea.Batch(m.wechatFallback(), m.loadShorts())
+		return m, m.wechatFallback()
 	case searchMsg:
 		if msg.seq != m.listSeq {
 			return m, nil
@@ -520,7 +509,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.listErr = ""
 		m.setSearch(msg.res)
-		return m, m.loadShorts()
+		return m, nil
 	case updateMsg:
 		if msg.err != nil || msg.m == nil {
 			return m, nil
@@ -544,14 +533,6 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tickMsg:
 		return m, tea.Batch(m.refresh(), m.tick())
-	case shortsMsg:
-		m.onShorts(msg)
-		return m, nil
-	case insightMsg:
-		m.onInsight(msg)
-		return m, nil
-	case insightWaitMsg:
-		return m, m.loadInsight(msg)
 	case monitorMsg:
 		return m, m.onMonitor(msg)
 	case monitorMoreMsg:
@@ -641,10 +622,20 @@ func (m *model) markExpired() {
 
 func (m *model) fail(err error) {
 	if isAuth(err) {
+		// 未登录时的 401 只是“需要登录”，不是登录失效。
+		if !m.loggedIn {
+			m.flash(loginHint("该功能"), true)
+			return
+		}
 		m.markExpired()
 		return
 	}
 	m.flash(errText(err), true)
+}
+
+// loginHint 是需要登录的功能的提示。
+func loginHint(what string) string {
+	return what + "需要登录，退出后运行 rebang auth login"
 }
 
 func (m *model) flash(s string, isErr bool) { m.message, m.isError = ui.CleanText(s), isErr }
@@ -994,6 +985,15 @@ func (m *model) onKey(k tea.KeyMsg) tea.Cmd {
 	case "?":
 		m.help = true
 	case "/":
+		// 搜索需要登录：没登录时直接提示，不打开搜索框，也不发注定 401 的请求。
+		if m.expired {
+			m.markExpired()
+			return nil
+		}
+		if !m.loggedIn {
+			m.flash(loginHint("搜索"), true)
+			return nil
+		}
 		m.searching = true
 		m.input.SetValue("")
 		return m.input.Focus()

@@ -58,7 +58,7 @@ func TestViewGolden(t *testing.T) {
 
 	f2 := newFake()
 	f2.search = []cli.SearchResultItem{}
-	m = start(t, f2, Options{Now: fixedNow})
+	m = start(t, f2, Options{LoggedIn: true, Now: fixedNow})
 	key(t, m, "/", "x", "enter")
 	section("搜索无结果 80x10", snapshot(m, 80, 10))
 
@@ -71,8 +71,7 @@ func TestViewGolden(t *testing.T) {
 	m = start(t, fi, Options{Now: fixedNow})
 	key(t, m, "l")
 	section("下方预览 100x26", snapshot(m, 100, 26))
-	waitInsight(t, m)
-	section("下方预览·完整总结 140x30", snapshot(m, 140, 30))
+	section("下方预览·长简介 140x30", snapshot(m, 140, 30))
 	key(t, m, " ")
 	section("下方预览·翻页 140x30", snapshot(m, 140, 30))
 	section("单栏·整栏预览 48x16", func() string {

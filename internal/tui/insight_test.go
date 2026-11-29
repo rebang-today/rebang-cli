@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,29 +10,20 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
-	"github.com/rebang-today/rebang-cli/internal/api"
 	"github.com/rebang-today/rebang-cli/internal/cli"
-	"github.com/rebang-today/rebang-cli/internal/errs"
 	"github.com/rebang-today/rebang-cli/internal/golden"
 )
 
-const insightDetail = `{
-  "quotes": ["旧版金句不显示"],
-  "reactions": {"mood": "多数人认可", "voices": [{"by": "网友甲", "text": "早该如此", "quote": "终于等到了"}]},
-  "viewpoints": [{"stance": "支持", "text": "成本**明显下降**", "by": "知乎用户A", "quote": "我算过账"}],
-  "timeline": [{"time": "9月1日", "text": "正式公布"}],
-  "points": ["第一条**关键**事实", "第二条事实"]
-}`
+// longDesc 足够长，在预览区放不下，用来测试翻页。
+var longDesc = strings.Repeat("第一条的描述，内容很长需要翻页才能看完。", 30)
 
 func insightFake() *fakeSource {
 	f := newFake()
 	f.lists["|zhihu|"] = []cli.ListItem{
-		{Title: "知乎第一", URL: "https://example.com/z1", Heat: "100万", ItemKey: "kz1", Desc: "第一条的描述", PublishedAt: "2026-11-13T08:05:00Z"},
+		{Title: "知乎第一", URL: "https://example.com/z1", Heat: "100万", ItemKey: "kz1", Desc: longDesc, PublishedAt: "2026-11-13T08:05:00Z"},
 		{Title: "知乎第二", URL: "https://example.com/z2", ItemKey: "kz2", Desc: "第二条的描述"},
 		{Title: "知乎第三", URL: "https://example.com/z3", ItemKey: "kz3"},
 	}
-	f.shorts = map[string]string{"kz1": "一句话总结第一条"}
-	f.insights = map[string]*api.Insight{"kz1": {SummaryShort: "一句话总结第一条", Detail: json.RawMessage(insightDetail)}}
 	return f
 }
 
@@ -49,61 +38,10 @@ func lineWith(v, s string) string {
 	return ""
 }
 
-// waitInsight 模拟光标停下约 200ms 后的定时（drain 不等待超过 100ms 的定时）。
-func waitInsight(t *testing.T, m *model) {
-	t.Helper()
-	if m.pvWait == "" {
-		t.Fatal("应有等待中的完整总结请求")
-	}
-	_, cmd := m.Update(insightWaitMsg{m.insSeq, m.pvWait})
-	drain(t, m, cmd)
-}
-
 // previewText 返回当前条目预览的全部纯文本行。
 func previewText(m *model) string {
 	w, _ := m.previewBox()
 	return golden.StripANSI(strings.Join(m.previewContent(w), "\n"))
-}
-
-func TestInsightShorts(t *testing.T) {
-	f := insightFake()
-	m := start(t, f, Options{LoggedIn: true, Now: fixedNow})
-	if len(f.shortsCalls) != 1 || strings.Join(f.shortsCalls[0], ",") != "kz1,kz2,kz3" {
-		t.Fatalf("列表加载后应批量查询本页 item_key：%v", f.shortsCalls)
-	}
-	if v := plainView(m); strings.Contains(v, "✦") || !strings.Contains(lineWith(v, "知乎第一"), "1  知乎第一") {
-		t.Fatalf("列表不再显示 ✦ 标记\n%s", v)
-	}
-	// 刷新不重复查询已经查过的 item_key。
-	key(t, m, "r")
-	if len(f.shortsCalls) != 1 {
-		t.Fatalf("已查询过的条目不应重复请求：%v", f.shortsCalls)
-	}
-
-	// 未登录：接口不要求登录，照常查询。
-	f2 := insightFake()
-	start(t, f2, Options{Now: fixedNow})
-	if len(f2.shortsCalls) != 1 {
-		t.Fatalf("未登录也应查询：%v", f2.shortsCalls)
-	}
-
-	// 登录失效后不再带着失效令牌请求。
-	f4 := insightFake()
-	f4.shortsErr = errs.Unauthorized("")
-	m4 := start(t, f4, Options{LoggedIn: true, Now: fixedNow})
-	f4.shortsErr = nil
-	key(t, m4, "l", "j")
-	if !m4.expired || len(f4.shortsCalls) != 1 {
-		t.Fatalf("401 后不应再请求：%v %v", m4.expired, f4.shortsCalls)
-	}
-
-	// 批量查询失败静默，不提示错误。
-	f3 := insightFake()
-	f3.shortsErr = errs.Network(errors.New("refused"))
-	m3 := start(t, f3, Options{LoggedIn: true, Now: fixedNow})
-	if m3.isError {
-		t.Fatalf("批量失败应静默：%q", m3.message)
-	}
 }
 
 func TestPreviewContent(t *testing.T) {
@@ -111,46 +49,22 @@ func TestPreviewContent(t *testing.T) {
 	m := start(t, f, Options{LoggedIn: true, Now: fixedNow})
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	key(t, m, "l")
-	v := plainView(m)
-	for _, s := range []string{"知乎 · 08:05 · 100万", "AI 总结", "一句话总结第一条", "加载中…", "───"} {
-		if !strings.Contains(v, s) {
-			t.Fatalf("预览缺少 %q\n%s", s, v)
+	pt := previewText(m)
+	for _, s := range []string{"知乎 · 08:05 · 100万", "简介", "第一条的描述"} {
+		if !strings.Contains(pt, s) {
+			t.Fatalf("预览缺少 %q\n%s", s, pt)
 		}
 	}
-	if len(f.insightCalls) != 0 {
-		t.Fatal("停下 200ms 之前不应请求完整总结")
+	if strings.Contains(pt, "AI 总结") || strings.Contains(pt, "加载中") {
+		t.Fatalf("交互界面暂不显示 AI 总结\n%s", pt)
 	}
-	waitInsight(t, m)
-	if len(f.insightCalls) != 1 || f.insightCalls[0] != "kz1" {
-		t.Fatalf("应请求完整总结：%v", f.insightCalls)
-	}
-	order := []string{"知乎 · 08:05 · 100万", "AI 总结", "一句话总结第一条",
-		"要点", "• 第一条关键事实", "经过", "• 9月1日 正式公布", "观点", "• 支持", "成本明显下降", "“我算过账”", "—— 知乎用户A",
-		"网友怎么看", "多数人认可", "• 网友甲：早该如此", "“终于等到了”", "简介", "第一条的描述"}
-	pt, pos := previewText(m), 0
-	for _, s := range order {
-		i := strings.Index(pt[pos:], s)
-		if i < 0 {
-			t.Fatalf("缺少或顺序错误 %q\n%s", s, pt)
-		}
-		pos += i + len(s)
-	}
-	if strings.Contains(pt, "金句") || strings.Contains(pt, "**") || strings.Contains(pt, "加载中") {
-		t.Fatalf("应忽略 quotes、渲染加粗、去掉加载中\n%s", pt)
-	}
-	// 没有总结：只有“简介”，不请求完整总结。
 	key(t, m, "j")
-	if pt := previewText(m); !strings.Contains(pt, "简介\n第二条的描述") || strings.Contains(pt, "AI 总结") || m.pvWait != "" {
-		t.Fatalf("没有总结时应显示简介\n%s", pt)
+	if pt := previewText(m); !strings.Contains(pt, "简介\n第二条的描述") {
+		t.Fatalf("应显示简介\n%s", pt)
 	}
 	key(t, m, "j")
 	if pt := previewText(m); !strings.Contains(pt, "暂无摘要") || strings.Contains(pt, "简介") {
-		t.Fatalf("都没有时应显示暂无摘要\n%s", pt)
-	}
-	// 回到第一条：使用缓存，不再请求。
-	key(t, m, "g")
-	if m.pvWait != "" || len(f.insightCalls) != 1 || !strings.Contains(previewText(m), "要点") {
-		t.Fatalf("应使用缓存：%v", f.insightCalls)
+		t.Fatalf("没有简介时应显示暂无摘要\n%s", pt)
 	}
 	// 预览占右栏约 40%，列表仍能滚动到最后一条。
 	if ph := m.previewHeight(); ph != max(previewMinRows, m.bodyHeight()*2/5) || m.listHeight() != m.bodyHeight()-m.rightHead()-ph {
@@ -158,110 +72,15 @@ func TestPreviewContent(t *testing.T) {
 	}
 }
 
-func TestPreviewBold(t *testing.T) {
+func TestPreviewHeadStyle(t *testing.T) {
 	old := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.ANSI256)
 	defer lipgloss.SetColorProfile(old)
 	m := start(t, insightFake(), Options{LoggedIn: true, Now: fixedNow})
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 90})
 	key(t, m, "l")
-	waitInsight(t, m)
-	v := m.View()
-	if !strings.Contains(v, styleBold.Render("关键")) || !strings.Contains(v, styleQuote.Render("“我算过账”")) {
-		t.Fatalf("加粗与引用样式缺失\n%q", v)
-	}
-	// 小标题样式统一。
-	for _, h := range []string{"AI 总结", "简介", "要点"} {
-		if !strings.Contains(v, styleInsightHead.Render(h)) {
-			t.Fatalf("小标题 %s 样式不一致", h)
-		}
-	}
-}
-
-func TestInsightDebounce(t *testing.T) {
-	f := insightFake()
-	f.shorts["kz2"] = "第二条总结"
-	f.insights["kz2"] = &api.Insight{SummaryShort: "第二条总结"}
-	m := start(t, f, Options{LoggedIn: true, Now: fixedNow})
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	key(t, m, "l")
-	stale := insightWaitMsg{m.insSeq, m.pvWait}
-	// 快速移动：只有最后停下的条目会请求。
-	key(t, m, "j", "k", "j")
-	_, cmd := m.Update(stale)
-	drain(t, m, cmd)
-	if len(f.insightCalls) != 0 {
-		t.Fatalf("过期的定时不应请求：%v", f.insightCalls)
-	}
-	waitInsight(t, m)
-	if strings.Join(f.insightCalls, ",") != "kz2" {
-		t.Fatalf("只应请求停下的条目：%v", f.insightCalls)
-	}
-	key(t, m, "k", "j")
-	if m.pvWait != "" {
-		t.Fatal("已缓存的条目不应再等待")
-	}
-	key(t, m, "k")
-	waitInsight(t, m)
-	_, cmd = m.Update(insightWaitMsg{m.insSeq, "kz1"})
-	drain(t, m, cmd)
-	if strings.Join(f.insightCalls, ",") != "kz2,kz1" {
-		t.Fatalf("每条只请求一次：%v", f.insightCalls)
-	}
-	// 预览关闭时不请求。
-	f2 := insightFake()
-	m2 := start(t, f2, Options{LoggedIn: true, Now: fixedNow})
-	if m2.pvWait != "" || m2.previewShown() {
-		t.Fatal("看不到预览时不应请求完整总结")
-	}
-}
-
-func TestInsightFailureFallsBack(t *testing.T) {
-	f := insightFake()
-	f.insightErr = errs.Network(errors.New("refused"))
-	m := start(t, f, Options{LoggedIn: true, Now: fixedNow})
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	key(t, m, "l")
-	waitInsight(t, m)
-	pt := previewText(m)
-	if !strings.Contains(pt, "一句话总结第一条") || strings.Contains(pt, "加载中") || strings.Contains(pt, "✗") || m.isError {
-		t.Fatalf("失败时只显示一句话总结\n%s", pt)
-	}
-	key(t, m, "j", "k")
-	if m.pvWait != "" || len(f.insightCalls) != 1 {
-		t.Fatal("失败结果也缓存，不反复请求")
-	}
-
-	// 404（没有完整总结）：同样只显示一句话总结。
-	f2 := insightFake()
-	delete(f2.insights, "kz1")
-	m2 := start(t, f2, Options{LoggedIn: true, Now: fixedNow})
-	m2.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	key(t, m2, "l")
-	waitInsight(t, m2)
-	if pt := previewText(m2); !strings.Contains(pt, "一句话总结第一条") || strings.Contains(pt, "加载中") {
-		t.Fatalf("404 时只显示一句话总结\n%s", pt)
-	}
-
-	// 401：标记登录失效，不显示加载中。
-	f4 := insightFake()
-	f4.insightErr = errs.Unauthorized("")
-	m4 := start(t, f4, Options{LoggedIn: true, Now: fixedNow})
-	m4.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	key(t, m4, "l")
-	waitInsight(t, m4)
-	if pt := previewText(m4); !m4.expired || strings.Contains(pt, "加载中") || !strings.Contains(pt, "一句话总结第一条") {
-		t.Fatalf("401 应标记登录失效\n%s", pt)
-	}
-
-	// 未登录：接口不要求登录，照常请求。
-	f3 := insightFake()
-	m3 := start(t, f3, Options{Now: fixedNow})
-	m3.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	key(t, m3, "l")
-	waitInsight(t, m3)
-	if len(f3.insightCalls) != 1 || !strings.Contains(previewText(m3), "要点") {
-		t.Fatalf("未登录也应显示完整总结：%v", f3.insightCalls)
+	if !strings.Contains(m.View(), stylePreviewHead.Render("简介")) {
+		t.Fatal("小标题样式缺失")
 	}
 }
 
@@ -270,7 +89,6 @@ func TestPreviewPaging(t *testing.T) {
 	m := start(t, f, Options{LoggedIn: true, Now: fixedNow})
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	key(t, m, "l")
-	waitInsight(t, m)
 	w, h := m.previewBox()
 	n := len(m.previewContent(w))
 	if n <= h || !strings.Contains(plainView(m), "↓ 更多") {
@@ -318,7 +136,6 @@ func TestPreviewMoreRow(t *testing.T) {
 		} else {
 			key(t, m, "l")
 		}
-		waitInsight(t, m)
 		w, h := m.previewBox()
 		all := m.previewContent(w)
 		var seen []string
@@ -389,7 +206,7 @@ func TestPreviewHiddenWhenShort(t *testing.T) {
 	m := start(t, insightFake(), Options{LoggedIn: true, Now: fixedNow})
 	for _, sz := range [][2]int{{48, 30}, {100, 23}} {
 		m.Update(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
-		if m.previewShown() || strings.Contains(plainView(m), "───") || strings.Contains(plainView(m), "一句话总结") {
+		if m.previewShown() || strings.Contains(plainView(m), "───") || strings.Contains(plainView(m), "简介") {
 			t.Fatalf("%v 不应显示预览\n%s", sz, plainView(m))
 		}
 	}
@@ -413,10 +230,9 @@ func TestPreviewNarrow(t *testing.T) {
 	}
 	key(t, m, "p")
 	v := plainView(m)
-	if !m.previewFull() || !strings.Contains(v, "知乎第一") || !strings.Contains(v, "AI 总结") || strings.Contains(v, "知乎第二") {
+	if !m.previewFull() || !strings.Contains(v, "知乎第一") || !strings.Contains(v, "简介") || strings.Contains(v, "知乎第二") {
 		t.Fatalf("p 应打开整栏预览\n%s", v)
 	}
-	waitInsight(t, m)
 	// ↑↓ 仍移动榜单光标，预览跟着刷新。
 	key(t, m, "j")
 	if v := plainView(m); m.listCur != 1 || !strings.Contains(v, "第二条的描述") || !m.previewFull() {

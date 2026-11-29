@@ -21,6 +21,14 @@ type InsightShort struct {
 type Insight struct {
 	SummaryShort string          `json:"summary_short"`
 	Detail       json.RawMessage `json:"detail"`
+	// Quota 是非会员当天的免费额度（已计入本条）；会员或服务端未限制时为 nil。
+	Quota *InsightQuota `json:"quota,omitempty"`
+}
+
+// InsightQuota 非会员当天可看的 AI 总结条数与剩余条数。
+type InsightQuota struct {
+	Limit     int64 `json:"limit"`
+	Remaining int64 `json:"remaining"`
 }
 
 // InsightDetail 是 detail 中客户端认识的分区，任何分区都可能缺失。
@@ -114,7 +122,7 @@ func (c *Client) InsightsBatch(ctx context.Context, keys []string) (map[string]I
 	return out, nil
 }
 
-// Insight GET /v1/item/insight?item_key=（可选登录）。没有总结时服务端返回 404。
+// Insight GET /v1/item/insight?item_key=（需要登录，非会员按天限条数）。没有总结时服务端返回 404。
 func (c *Client) Insight(ctx context.Context, itemKey string) (*Insight, error) {
 	var out Insight
 	err := c.do(ctx, http.MethodGet, "/item/insight", url.Values{"item_key": {itemKey}}, nil, &out)

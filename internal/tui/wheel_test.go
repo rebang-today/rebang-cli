@@ -32,7 +32,7 @@ func wheelFake() *fakeSource {
 	for i := 0; i < 40; i++ {
 		items = append(items, cli.ListItem{Title: fmt.Sprintf("条目%02d", i), URL: fmt.Sprintf("https://example.com/%d", i), ItemKey: fmt.Sprintf("k%02d", i)})
 	}
-	items[0].ItemKey, items[0].Desc = "kz1", "第一条的描述"
+	items[0].ItemKey, items[0].Desc = "kz1", longDesc
 	f.lists["|zhihu|"] = items
 	return f
 }
@@ -77,7 +77,6 @@ func TestWheelPreview(t *testing.T) {
 	m := start(t, wheelFake(), Options{Now: fixedNow})
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	key(t, m, "l")
-	waitInsight(t, m)
 	py := 1 + m.rightHead() + m.listHeight() + 2
 	if h := m.hitTest(m.rightX()+5, py); h.what != hitPreview {
 		t.Fatalf("榜单下方应命中预览区：%+v", h)

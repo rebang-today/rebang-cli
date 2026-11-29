@@ -247,8 +247,6 @@ func TestMonitorPlanSubs(t *testing.T) {
 
 func TestMonitorPreview(t *testing.T) {
 	f := monitorFake()
-	f.insights = map[string]*api.Insight{fmt.Sprintf("%032x", 1): {SummaryShort: "命中的一句话总结"}}
-	f.shorts = map[string]string{fmt.Sprintf("%032x", 1): "命中的一句话总结"}
 	m := startMonitor(t, f, Options{LoggedIn: true})
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	if v := plainView(m); strings.Contains(v, "✦") {
@@ -256,13 +254,13 @@ func TestMonitorPreview(t *testing.T) {
 	}
 	key(t, m, "j")
 	pt := previewText(m)
-	for _, s := range []string{"微博 · 4 分钟前", "命中：苹果：苹果、GPU", "AI 总结", "命中的一句话总结"} {
+	for _, s := range []string{"微博 · 4 分钟前", "命中：苹果：苹果、GPU"} {
 		if !strings.Contains(pt, s) {
 			t.Fatalf("预览缺少 %q\n%s", s, pt)
 		}
 	}
-	if strings.Index(pt, "命中：") > strings.Index(pt, "AI 总结") || strings.Contains(pt, "热度") {
-		t.Fatalf("命中行应在 AI 总结之前\n%s", pt)
+	if strings.Contains(pt, "AI 总结") || strings.Contains(pt, "热度") {
+		t.Fatalf("不显示 AI 总结和热度\n%s", pt)
 	}
 }
 

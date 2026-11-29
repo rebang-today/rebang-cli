@@ -40,6 +40,9 @@ const (
 	codeCLITokenExpired = 1066
 	codeCLITokenRevoked = 1067
 	codeCLITokenDenied  = 1068
+	// 访问额度（服务端 docs/access-quota.md）：1083 非会员当天的免费 AI 总结已用完，1084 使用过于频繁。
+	codeInsightFreeQuota = 1083
+	codeAccessQuota      = 1084
 )
 
 // Invocation 标记调用方式（D-33），供服务端区分人与 Agent 流量。
@@ -179,7 +182,9 @@ func MapError(err error) error {
 		return errs.Unauthorized("未登录或登录已失效（" + msg + "）").WithCause(a)
 	case a.Code == codeUserNotVip:
 		return errs.Membership("该功能需要会员").WithCause(a)
-	case a.Status == http.StatusTooManyRequests || a.Code == codeTooMany:
+	case a.Code == codeInsightFreeQuota:
+		return errs.Membership("今天的免费 AI 总结已用完，明天再来或开通会员").WithCause(a)
+	case a.Status == http.StatusTooManyRequests || a.Code == codeTooMany || a.Code == codeAccessQuota:
 		return errs.New(errs.ExitRateLimited, errs.CodeRateLimited, "请求过于频繁", "稍后再试").WithCause(a)
 	case a.Code == codeCLITokenDenied:
 		return errs.New(errs.ExitGeneral, errs.CodeForbidden, "命令行登录无法使用该功能（"+msg+"）", "请在网站上操作").WithCause(a)
