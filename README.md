@@ -47,7 +47,7 @@ brew install rebang-today/tap/rebang
 curl -fsSL https://cli.rebang.today/install.sh | sh -s -- --with-skill   # 或 --no-skill
 ```
 
-安装后不需要登录即可使用热榜、搜索与 AI 总结；我的关注、内容监控等功能需要时再运行 `rebang auth login`。
+安装后不需要登录即可看热榜；搜索、AI 总结、我的关注、内容监控等功能需要时再运行 `rebang auth login`。
 
 也可以从 [GitHub Releases](https://github.com/rebang-today/rebang-cli/releases) 手动下载，或从源码安装（需要 Go 1.26+）：
 
@@ -109,9 +109,9 @@ rebang skill install        # 把 Skill 装进本机的 Agent
 | `menus` | 菜单列表 |
 | `tabs --menu <id\|key\|名称>` / `tabs --all` | 菜单下的 Tab 与二级 Tab；`--all` 列出全部菜单的 Tab |
 | `nodes --menu <…>` / `nodes --tab <key>` | 节点（榜单）列表 |
-| `list --node <id>` / `list --tab <key> [--sub-tab <key>]` | 榜单，`-n` 指定条数（默认 30） |
-| `search <关键词> [--days N] [--source key] [--sort latest] [-n N]` | 搜索，非会员只能搜当天 |
-| `summary <item_key>` | 条目的 AI 总结；item_key 来自 `list`、`search` 的 JSON |
+| `list --node <id>` / `list --tab <key> [--sub-tab <key>]` | 榜单，`-n` 指定条数（默认 30）；综合热榜可用 `--exclude <key>` 排除来源（需登录） |
+| `search <关键词> [--days N] [--source key \| --exclude key] [--sort latest] [-n N]` | 搜索（需登录），非会员可搜近 1~3 天，可筛选来源、按时间排序 |
+| `summary <item_key>` | 条目的 AI 总结（需登录，仅会员）；item_key 来自 `list`、`search` 的 JSON |
 | `following` | 我的关注（需登录） |
 | `monitor plans` / `monitor hits [--plan <ID>] [--unread] [-n N]` | 内容监控的计划与命中内容（需登录，只读） |
 | `open <链接或序号> [--node/--tab …] [--print] [--mobile]` | 用浏览器打开 |
@@ -167,7 +167,7 @@ rebang monitor hits --unread -n 50 -o json | jq -r '.items[] | "\(.title) \(.url
 
 ## 登录与会员
 
-登录是可选的：热榜、搜索与 AI 总结都不需要登录，我的关注、内容监控等功能需要时再登录。
+登录是可选的：看热榜不需要登录；搜索、AI 总结、我的关注、内容监控与综合热榜的来源筛选需要登录，用到时再登录。
 
 `rebang auth login` 使用浏览器设备授权：终端显示授权码并打开浏览器，在网站登录并确认后即完成，网站支持的所有登录方式都可以使用。凭证保存在配置目录的 `auth.json`（权限 0600），不使用系统钥匙串。
 

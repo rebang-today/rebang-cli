@@ -126,3 +126,11 @@ func TestWrapKinsoku(t *testing.T) {
 		}
 	}
 }
+
+func TestDigestSection(t *testing.T) {
+	text := strings.Join(Plain(Sections(detail(t, `{"digest":[{"title":"巴菲特去世","text":"享年**96**岁"},{"title":"第二条","text":""},{"title":"","text":""}],"points":["要点"]}`)), 80), "\n")
+	want := "逐条速览\n• 巴菲特去世：享年96岁\n• 第二条\n\n要点\n• 要点"
+	if text != want {
+		t.Fatalf("%q", text)
+	}
+}

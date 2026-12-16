@@ -6,6 +6,7 @@
 rebang search "大模型" -o json                              # 默认：非会员近 3 天，会员近一年
 rebang search "大模型" --days 1 -o json                     # 只搜当天
 rebang search "英伟达" --source weibo,zhihu -o json         # 限定来源
+rebang search "英伟达" --exclude douyin,bilibili -o json    # 排除来源
 rebang search "英伟达" --days 3 --sort latest -o json       # 按时间排序
 rebang search "英伟达" --days 30 -n 50 -o json              # 最近 30 天（会员）
 ```
@@ -15,12 +16,13 @@ rebang search "英伟达" --days 30 -n 50 -o json              # 最近 30 天�
 | `<关键词>` | 必填。多个词会用空格拼成一个查询 |
 | `--days <N>` | 搜索最近 N 天，1~365；默认非会员近 3 天、会员近一年 |
 | `--source <KEY>` | 限定来源 Tab KEY，可重复或用逗号分隔；KEY 来自 `rebang tabs --all` |
+| `--exclude <KEY>` | 排除来源 Tab KEY，写法同 `--source`，两者不能同时使用 |
 | `--sort <方式>` | `relevance`（默认，按相关度）或 `latest`（按时间） |
 | `-n, --limit <N>` | 最多返回条数，1~200，默认 20 |
 
 ## 会员限制
 
-普通用户只能搜近 3 天（`--days` 为 1 或 3），可以限定来源、按时间排序。`--days` 大于 3 需要会员，否则退出码为 4。遇到时：
+普通用户只能搜近 3 天（`--days` 为 1~3），可以限定或排除来源、按时间排序。更早的时间需要会员，否则退出码为 4。遇到时：
 
 1. 告诉用户“搜索更早的时间需要今日热榜会员”。
 2. 改为 `--days 3` 在权限内完成，并说明结果只覆盖近 3 天。
@@ -32,7 +34,8 @@ JSON：
 
 - `query`、`time_range`、`start_date`、`end_date`、`sources`、`sort`：本次实际使用的条件。
 - `total`：命中总数；`has_more`：是否还有更多（增大 `-n` 或缩小条件）。
-- `items[]`：`title`、`url`、`mobile_url`、`snippet`（命中片段）、`source`（Tab KEY）、`source_name`（平台名）、`item_key`、`first_seen_at`（首次上榜）、`last_seen_at`（最后在榜）。
+- `exclude_sources`：用了 `--exclude` 时排除的来源。
+- `items[]`：`title`、`url`、`mobile_url`、`snippet`（命中片段）、`source`（Tab KEY）、`source_name`（平台名）、`item_key`、`first_seen_at`（首次上榜）、`last_seen_at`（最后在榜），以及：
 
 ## 写好关键词
 

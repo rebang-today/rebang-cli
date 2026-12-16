@@ -105,6 +105,8 @@ type ListQuery struct {
 	Page     int
 	PageSize int
 	Snapshot string
+	// Exclude 是综合热榜要排除的来源 Tab KEY（服务端 exclude_tab_keys，需登录）。
+	Exclude []string
 }
 
 // Item 榜单条目的公共字段。不同布局的其余字段保留在 Extra 中。
@@ -159,6 +161,9 @@ func (c *Client) LatestList(ctx context.Context, q ListQuery) (*ListPage, error)
 	if q.Snapshot != "" {
 		v.Set("snapshot_id", q.Snapshot)
 	}
+	for _, k := range q.Exclude {
+		v.Add("exclude_tab_keys", k)
+	}
 	var out ListPage
 	err := c.do(ctx, http.MethodGet, "/latest_list", v, nil, &out)
 	return &out, err
@@ -166,14 +171,16 @@ func (c *Client) LatestList(ctx context.Context, q ListQuery) (*ListPage, error)
 
 // SearchQuery 搜索条件，对应服务端 ItemSearchReq。
 type SearchQuery struct {
-	Query     string
-	TabKeys   []string
-	TimeRange string
-	StartDate string
-	EndDate   string
-	Sort      string
-	Page      int
-	Size      int
+	Query   string
+	TabKeys []string
+	// ExcludeTabKeys 排除的来源，与 TabKeys 互斥。
+	ExcludeTabKeys []string
+	TimeRange      string
+	StartDate      string
+	EndDate        string
+	Sort           string
+	Page           int
+	Size           int
 }
 
 // SearchItem 搜索结果条目。
@@ -189,6 +196,12 @@ type SearchItem struct {
 	LastSeenAt int64  `json:"last_seen_at"`
 }
 
+// 搜索结果的标题与片段中，命中的词前后带私用区字符作为高亮标记。
+const (
+	HighlightStart = "\uE000"
+	HighlightEnd   = "\uE001"
+)
+
 // SearchPage 一页搜索结果。
 type SearchPage struct {
 	Page    int          `json:"page"`
@@ -203,6 +216,9 @@ func (c *Client) Search(ctx context.Context, q SearchQuery) (*SearchPage, error)
 	v := url.Values{"q": {q.Query}}
 	for _, k := range q.TabKeys {
 		v.Add("tab_keys", k)
+	}
+	for _, k := range q.ExcludeTabKeys {
+		v.Add("exclude_tab_keys", k)
 	}
 	if q.TimeRange != "" {
 		v.Set("time_range", q.TimeRange)

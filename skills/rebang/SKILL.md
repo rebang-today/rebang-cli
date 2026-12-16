@@ -35,9 +35,9 @@ rebang 是今日热榜的官方命令行，覆盖上百个中文平台的榜单�
 | 能力 | 命令 | 登录 | 会员 |
 | --- | --- | --- | --- |
 | 菜单、Tab、榜单节点 | `menus`、`tabs`、`nodes` | 否 | 否 |
-| 查看榜单 | `list` | 否 | 部分榜单非会员只能看前几条（`content_access`） |
-| 搜索热榜条目 | `search` | 是 | 非会员默认近 3 天，可用 `--days 1`/`3`、`--source`、`--sort`；更早需要会员 |
-| AI 总结 | `summary` | 是 | 非会员每天可看的条数有限，用完退出码 4 |
+| 查看榜单 | `list` | 否（综合热榜 `--exclude` 排除来源需要登录） | 部分榜单非会员只能看前几条（`content_access`） |
+| 搜索热榜条目 | `search` | 是 | 非会员可搜近 1~3 天（默认 3），可用 `--source`、`--exclude`、`--sort`；更早的时间需要会员 |
+| AI 总结 | `summary` | 是 | 是（非会员退出码 4） |
 | 我的关注 | `following` | 是 | 否 |
 | 内容监控 | `monitor plans`、`monitor hits` | 是 | 计划由用户在网站上创建 |
 | 账号与会员状态 | `auth status`、`account` | 是 | 否 |

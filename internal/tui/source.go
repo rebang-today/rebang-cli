@@ -68,11 +68,11 @@ func (s *apiSource) MenuData(ctx context.Context, menuID int64) (*menuData, erro
 }
 
 func (s *apiSource) List(ctx context.Context, t listTarget, limit int) (*cli.ListResult, error) {
-	return cli.FetchList(ctx, s.client, t.node, t.tab, t.subTab, limit)
+	return cli.FetchList(ctx, s.client, t.node, t.tab, t.subTab, nil, limit)
 }
 
 func (s *apiSource) Search(ctx context.Context, q string, limit int) (*cli.SearchResult, error) {
-	return cli.DoSearch(ctx, s.client, q, 0, nil, "", limit, s.now())
+	return cli.DoSearch(ctx, s.client, q, 0, cli.SearchFilter{}, limit, s.now())
 }
 
 func (s *apiSource) Account(ctx context.Context) (*cli.AccountView, error) {

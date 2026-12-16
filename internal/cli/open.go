@@ -37,7 +37,7 @@ func newOpenCmd(a *App) *cobra.Command {
 				if err := t.validate(); err != nil {
 					return err
 				}
-				res, err := FetchList(cmd.Context(), a.Client(), t.node, t.tab, t.subTab, n)
+				res, err := FetchList(cmd.Context(), a.Client(), t.node, t.tab, t.subTab, t.exclude, n)
 				if err != nil {
 					return err
 				}

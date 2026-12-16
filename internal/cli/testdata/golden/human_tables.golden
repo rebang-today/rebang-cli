@@ -78,19 +78,21 @@ $ rebang list --help
 查看榜单
 
 用法：
-  rebang list --node <id> | --tab <key> [--sub-tab <key>] [参数]
+  rebang list --node <id> | --tab <key> [--sub-tab <key>] [--exclude <key>] [参数]
 
 示例：
   rebang list --tab weibo
   rebang list --tab github --sub-tab daily -n 10
   rebang list --node <NODE> -o md
+  rebang list --tab top --exclude douyin,bilibili
 
 参数：
-  -h, --help             显示帮助
-  -n, --limit int        最多返回条数（1~500）（默认 30）
-      --node string      节点 ID（rebang nodes 查看）
-      --sub-tab string   二级 Tab 的 KEY
-      --tab string       一级 Tab 的 KEY
+      --exclude strings   综合热榜排除的来源（Tab KEY），可重复或用逗号分隔；需要登录
+  -h, --help              显示帮助
+  -n, --limit int         最多返回条数（1~500）（默认 30）
+      --node string       节点 ID（rebang nodes 查看）
+      --sub-tab string    二级 Tab 的 KEY
+      --tab string        一级 Tab 的 KEY
 
 全局参数：
   -o, --output string   输出格式：json、md、table（默认终端 table，管道 json）

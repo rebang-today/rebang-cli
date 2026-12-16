@@ -263,6 +263,7 @@ type ListResult struct {
 	NodeID        string             `json:"node_id,omitempty"`
 	Tab           string             `json:"tab,omitempty"`
 	SubTab        string             `json:"sub_tab,omitempty"`
+	Exclude       []string           `json:"exclude_sources,omitempty"`
 	SnapshotID    string             `json:"snapshot_id,omitempty"`
 	IsRanking     bool               `json:"is_ranking"`
 	NextRefreshAt string             `json:"next_refresh_at,omitempty"`
@@ -272,9 +273,16 @@ type ListResult struct {
 
 type listTarget struct {
 	node, tab, subTab string
+	exclude           []string
 }
 
-func (t listTarget) validate() error {
+// isTopGroupTab 判断是否为综合热榜（top 与 top-*），只有它们支持排除来源。
+func isTopGroupTab(tab string) bool {
+	return tab == "top" || strings.HasPrefix(tab, "top-")
+}
+
+func (t *listTarget) validate() error {
+	t.exclude = splitKeys(t.exclude)
 	if t.node == "" && t.tab == "" {
 		return errs.Usage("请用 --node 或 --tab 指定榜单，运行 rebang nodes --menu <id> 查看")
 	}
@@ -284,6 +292,13 @@ func (t listTarget) validate() error {
 	if t.subTab != "" && t.tab == "" {
 		return errs.Usage("--sub-tab 需要配合 --tab 使用")
 	}
+	if len(t.exclude) > 0 {
+		if !isTopGroupTab(t.tab) {
+			return errs.Usage("--exclude 只能用于综合热榜（--tab top 或 top-*）")
+		}
+		// 服务端对匿名请求的来源筛选返回 401，没有凭证时直接提示登录。
+		return requireLogin()
+	}
 	return nil
 }
 
@@ -291,11 +306,13 @@ func addListTargetFlags(cmd *cobra.Command, t *listTarget) {
 	cmd.Flags().StringVar(&t.node, "node", "", "节点 ID（rebang nodes 查看）")
 	cmd.Flags().StringVar(&t.tab, "tab", "", "一级 Tab 的 KEY")
 	cmd.Flags().StringVar(&t.subTab, "sub-tab", "", "二级 Tab 的 KEY")
+	cmd.Flags().StringSliceVar(&t.exclude, "exclude", nil, "综合热榜排除的来源（Tab KEY），可重复或用逗号分隔；需要登录")
 }
 
 // FetchList 拉取榜单，按 snapshot_id 翻页直到 limit。
 // 只给出有二级 Tab 的一级 Tab 时，默认使用第一个二级 Tab。
-func FetchList(ctx context.Context, c *api.Client, node, tab, subTab string, limit int) (*ListResult, error) {
+// exclude 为综合热榜要排除的来源。
+func FetchList(ctx context.Context, c *api.Client, node, tab, subTab string, exclude []string, limit int) (*ListResult, error) {
 	if tab != "" && subTab == "" {
 		subs, err := c.TabChildren(ctx, tab)
 		if err != nil {
@@ -305,8 +322,8 @@ func FetchList(ctx context.Context, c *api.Client, node, tab, subTab string, lim
 			subTab = subs[0].Key
 		}
 	}
-	res := &ListResult{NodeID: node, Tab: tab, SubTab: subTab, Items: []ListItem{}}
-	q := api.ListQuery{NodeID: node, Tab: tab, SubTab: subTab, Page: 1, PageSize: 50}
+	res := &ListResult{NodeID: node, Tab: tab, SubTab: subTab, Exclude: exclude, Items: []ListItem{}}
+	q := api.ListQuery{NodeID: node, Tab: tab, SubTab: subTab, Exclude: exclude, Page: 1, PageSize: 50}
 	if limit < 50 {
 		q.PageSize = limit
 	}
@@ -406,11 +423,12 @@ func newListCmd(a *App) *cobra.Command {
 	var t listTarget
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "list --node <id> | --tab <key> [--sub-tab <key>]",
+		Use:   "list --node <id> | --tab <key> [--sub-tab <key>] [--exclude <key>]",
 		Short: "查看榜单",
 		Example: `  rebang list --tab weibo
   rebang list --tab github --sub-tab daily -n 10
-  rebang list --node <NODE> -o md`,
+  rebang list --node <NODE> -o md
+  rebang list --tab top --exclude douyin,bilibili`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := t.validate(); err != nil {
@@ -419,7 +437,7 @@ func newListCmd(a *App) *cobra.Command {
 			if limit < 1 || limit > 500 {
 				return errs.Usage("--limit 取值范围 1~500")
 			}
-			res, err := FetchList(cmd.Context(), a.Client(), t.node, t.tab, t.subTab, limit)
+			res, err := FetchList(cmd.Context(), a.Client(), t.node, t.tab, t.subTab, t.exclude, limit)
 			if err != nil {
 				return err
 			}
@@ -468,6 +486,9 @@ func (t listTarget) flagString() string {
 	s := "--tab " + t.tab
 	if t.subTab != "" {
 		s += " --sub-tab " + t.subTab
+	}
+	if len(t.exclude) > 0 {
+		s += " --exclude " + strings.Join(t.exclude, ",")
 	}
 	return s
 }

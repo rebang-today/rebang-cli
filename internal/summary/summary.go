@@ -1,6 +1,6 @@
 // Package summary 把 AI 总结整理成可显示的行，供命令行与交互界面共用（D-26）。
 //
-// 分区按“要点 → 经过 → 观点 → 网友怎么看”的顺序展示，缺失的分区跳过，不认识的分区忽略。
+// 分区按“逐条 → 要点 → 经过 → 观点 → 网友怎么看”的顺序展示，缺失的分区跳过，不认识的分区忽略。
 // 文本中可以有一处 **…** 渲染为加粗，其余 Markdown 原样显示；原话（quote）按引用样式显示。
 package summary
 
@@ -44,6 +44,7 @@ type Line struct {
 
 // 分区标题。
 const (
+	TitleDigest     = "逐条速览"
 	TitlePoints     = "要点"
 	TitleTimeline   = "经过"
 	TitleViewpoints = "观点"
@@ -63,6 +64,23 @@ func Sections(d api.InsightDetail) []Line {
 		out = append(out, Line{Kind: Heading, Text: title})
 		out = append(out, lines...)
 	}
+
+	// 汇总的每则消息一行：标题作标签，补充说明跟在后面，终端里全部列出。
+	var dg []Line
+	for _, it := range d.Digest {
+		title, text := ui.CleanText(it.Title), ui.CleanText(it.Text)
+		switch {
+		case title == "" && text == "":
+			continue
+		case title == "":
+			dg = append(dg, Line{Kind: Bullet, Text: text})
+		case text == "":
+			dg = append(dg, Line{Kind: Bullet, Label: title})
+		default:
+			dg = append(dg, Line{Kind: Bullet, Label: title + "：", Text: text})
+		}
+	}
+	section(TitleDigest, dg)
 
 	var pts []Line
 	for _, p := range d.Points {

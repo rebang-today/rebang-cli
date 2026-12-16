@@ -9,15 +9,18 @@ import (
 	"github.com/rebang-today/rebang-cli/internal/errs"
 )
 
-const (
-	summaryKey = "0123456789abcdef0123456789abcdef"
-	quotaKey   = "1123456789abcdef0123456789abcdef"
-	usedUpKey  = "2123456789abcdef0123456789abcdef"
-)
+const summaryKey = "0123456789abcdef0123456789abcdef"
+
+// newMemberHarness 返回已登录的会员环境：命令行的 AI 总结只对会员开放。
+func newMemberHarness(t *testing.T) *harness {
+	h := newHarness(t)
+	h.api.vip = true
+	t.Setenv(credentials.EnvToken, "rb_cli_valid")
+	return h
+}
 
 func TestSummaryText(t *testing.T) {
-	h := newHarness(t)
-	t.Setenv(credentials.EnvToken, "rb_cli_valid")
+	h := newMemberHarness(t)
 	out, _, code := h.run(true, "summary", summaryKey)
 	if code != 0 {
 		t.Fatal(code, out)
@@ -43,8 +46,7 @@ func TestSummaryText(t *testing.T) {
 }
 
 func TestSummaryJSON(t *testing.T) {
-	h := newHarness(t)
-	t.Setenv(credentials.EnvToken, "rb_cli_valid")
+	h := newMemberHarness(t)
 	out, _, code := h.run(false, "summary", summaryKey)
 	if code != 0 {
 		t.Fatal(code)
@@ -66,6 +68,7 @@ func TestSummaryJSON(t *testing.T) {
 
 func TestSummaryExitCodes(t *testing.T) {
 	h := newHarness(t)
+	h.api.vip = true
 	other := strings.Repeat("f", 32)
 
 	// 未登录：直接退出码 3，不发请求。
@@ -102,27 +105,24 @@ func TestSummaryExitCodes(t *testing.T) {
 	}
 }
 
-func TestSummaryQuota(t *testing.T) {
+func TestSummaryMembersOnly(t *testing.T) {
 	h := newHarness(t)
 	t.Setenv(credentials.EnvToken, "rb_cli_valid")
-	out, _, code := h.run(false, "summary", quotaKey)
-	var v SummaryResult
-	decode(t, out, &v)
-	if code != 0 || v.Quota == nil || v.Quota.Limit != 3 || v.Quota.Remaining != 2 {
-		t.Fatalf("JSON 应带额度：%s", out)
-	}
-	if out, _, _ := h.run(true, "summary", quotaKey); !strings.Contains(out, "今天还可免费查看 2 条 AI 总结（每天 3 条）") {
-		t.Fatalf("表格输出应提示剩余次数\n%s", out)
-	}
-	// 有额度信息的会员返回里没有 quota 字段。
-	if out, _, _ := h.run(false, "summary", summaryKey); strings.Contains(out, "quota") {
-		t.Fatal(out)
-	}
-	// 免费次数用完：会员退出码 4。
-	_, stderr, code := h.run(false, "summary", usedUpKey)
+	// 非会员：退出码 4，不请求总结接口。
+	_, stderr, code := h.run(false, "summary", summaryKey)
 	var e struct{ Error errs.Error }
 	decode(t, stderr, &e)
-	if code != errs.ExitMembership || e.Error.Code != errs.CodeMembershipRequired || !strings.Contains(e.Error.Message, "免费 AI 总结已用完") {
+	if code != errs.ExitMembership || e.Error.Code != errs.CodeMembershipRequired {
 		t.Fatal(code, stderr)
+	}
+	for _, r := range h.api.requests {
+		if r.URL.Path == "/v1/item/insight" {
+			t.Fatal("非会员不应请求 AI 总结")
+		}
+	}
+	// 会员的输出里没有额度字段。
+	h.api.vip = true
+	if out, _, _ := h.run(false, "summary", summaryKey); strings.Contains(out, "quota") {
+		t.Fatal(out)
 	}
 }

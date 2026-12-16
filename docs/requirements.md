@@ -59,13 +59,13 @@
   - 帮助与搜索框打开时滚轮不做任何事。
 - **D-24 主题**：自动跟随终端深色或浅色。配色与网站一致：强调色、品牌标识、选中与当前分类的底色浅色模式用网站的蓝色（`--primary` #2C5CF5，背景为同色调的浅蓝）；深色模式下网站蓝发闷，改用 #7AA2F7，选中行 #283457、当前分类与提示 #1F2A44、品牌标识 #3D63D8（方案 B）；只有前 3 名序号用网站的橙色（`--rank-top` #F7670D，浅色背景下略加深以保证对比度）。命令行 table 与卡片的强调色同为蓝色，前 3 名序号为橙色。
 - **D-25 显示文本清洗**：标题、描述、来源名、子榜单名、搜索结果等外部文本在交互界面和 table 输出中去掉 Unicode 格式字符（Cf，如零宽字符、双向文本控制符、U+FEFF、软连字符）与控制字符（Cc），换行与制表符替换为空格并折叠连续空白，避免终端宽度计算不一致导致错行；`-o json` 保留接口原文。
-- **D-26 条目预览与 AI 总结**：服务端把完整 AI 总结改为登录后查看（非会员每天限条数，见服务端 docs/access-quota.md），批量接口不再返回一句话总结。规则稳定前交互界面暂不显示 AI 总结，也不请求 `/v1/item/insights/batch` 与 `/v1/item/insight`；以后接入时再按新规则设计。命令行 `rebang summary` 照常可用。
+- **D-26 条目预览与 AI 总结**：服务端把完整 AI 总结改为登录后查看（非会员每天限条数，见服务端 docs/access-quota.md），批量接口不再返回一句话总结。规则稳定前交互界面暂不显示 AI 总结，也不请求 `/v1/item/insights/batch` 与 `/v1/item/insight`；以后接入时再按新规则设计。命令行 `rebang summary` 只对会员开放（见下）。
   - 预览内容：元信息一行“来源 · 时间 · 热度”（内容监控为“来源 · 命中时间”，下一行“命中：计划名：命中词”，多个计划用“；”分隔）；有描述时为小标题“简介”与描述（没有描述，或去掉“[图片]”这类方括号占位文字与空白后为空时，省略整段，显示“暂无摘要”）。单栏整栏预览在元信息前加一行标题。
   - 翻页：内容超出预览区时最后一行专门显示右对齐的“↓ 更多”，不覆盖正文；空格向下翻一屏，到底后再按回到开头；内容放得下时空格不做任何事；换条目后回到顶部。
   - 布局：双栏（至少 56 列）时预览一律在榜单下方（上方一条分隔线），约占右栏高度的 40%（至少 6 行），不足 24 行时不显示；单栏默认不显示，`p` 切换整栏预览（`↑↓` 仍移动榜单光标、预览跟着刷新，空格翻页，`p` 或 `Esc` 回到榜单，`←` 打开来源列表）。宽屏时 `p` 打开或关闭预览，开关保存在 `tui-state.json` 的 `preview` 字段（缺省为打开）；列表为空时不显示。
   - 原全屏详情页已删除，空格只用来翻预览；列表翻页使用 `PgUp`/`PgDn`（`ctrl+b`/`ctrl+f`）。
-  - 分区顺序固定为要点（`points`）→ 经过（`timeline`，`time` 可为空）→ 观点（`viewpoints`：概括、论据、原话、署名，`by`/`quote` 可为空）→ 网友怎么看（`reactions`：`mood` 与 `voices`），缺失的分区跳过，`quotes` 等不认识的分区忽略，`keywords`、`debug` 不读取也不显示。文本中的一处 `**…**` 渲染为加粗，其他 Markdown 原样显示；原话加中文引号并以灰色显示。所有文本经 D-25 清洗后按显示宽度折行；折行做简单的禁则处理：“，。、；：！？”和右引号、右括号等不放在行首，连同上一行最后一个字一起移到下一行。
-  - 命令行：`rebang summary <item_key>`（item_key 来自 `list`/`search` 的 JSON），默认输出可读文本，`-o json` 输出 `{summary_short, detail, quota?}`（detail 为服务端原样返回的 JSON，不含 `keywords`、`debug`；`quota` 为 `{limit, remaining}`，只在非会员受每天条数限制时出现，可读文本与 Markdown 末尾提示剩余条数），`-o md` 输出 Markdown。需要登录：没有凭证时直接退出码 3、不发请求，令牌失效时服务端 401，退出码 3；非会员当天免费条数用完（业务码 1083）退出码 4；使用过于频繁（HTTP 429 / 业务码 1084）退出码 5；没有总结退出码 8（`summary_not_found`）；只有 HTTP 404 而没有业务码（如服务端没有该接口）不算“没有总结”，按一般错误处理。
+  - 分区顺序固定为逐条速览（`digest`：`title` 与可为空的 `text`，多条消息汇总才有）→ 要点（`points`）→ 经过（`timeline`，`time` 可为空）→ 观点（`viewpoints`：概括、论据、原话、署名，`by`/`quote` 可为空）→ 网友怎么看（`reactions`：`mood` 与 `voices`），缺失的分区跳过，`quotes` 等不认识的分区忽略，`keywords`、`debug` 不读取也不显示。文本中的一处 `**…**` 渲染为加粗，其他 Markdown 原样显示；原话加中文引号并以灰色显示。所有文本经 D-25 清洗后按显示宽度折行；折行做简单的禁则处理：“，。、；：！？”和右引号、右括号等不放在行首，连同上一行最后一个字一起移到下一行。
+  - 命令行：`rebang summary <item_key>`（item_key 来自 `list`/`search` 的 JSON），默认输出可读文本，`-o json` 输出 `{summary_short, detail}`（detail 为服务端原样返回的 JSON，不含 `keywords`、`debug`），`-o md` 输出 Markdown。需要登录：没有凭证时直接退出码 3、不发请求，令牌失效时服务端 401，退出码 3；先查账号，非会员直接退出码 4、不请求总结（网站上非会员每天有免费条数，命令行不提供，也就不用维护剩余条数）；使用过于频繁（HTTP 429 / 业务码 1084）退出码 5；没有总结退出码 8（`summary_not_found`）；只有 HTTP 404 而没有业务码（如服务端没有该接口）不算“没有总结”，按一般错误处理。
 
 - **D-27 内容监控（只读）**：只查看命中内容，创建、编辑、暂停、删除计划与通知设置在网站完成。接口均需登录（信封格式）：`GET /v1/monitoring/plans`（`id`、`name`、`keywords`、`status`：`active`/`paused`/`membership_expired`）、`GET /v1/monitoring/unread-counts`（`{all, plans:[{plan_id, unread_count}]}`）、`GET /v1/monitoring/hits?page_size=30&plan_id=&cursor=&read_status=all|unread`（cursor 翻页，单页最多 30）、`POST /v1/monitoring/read`（`{"item_key"}`，返回最新未读数）。
   - 交互界面：订阅 → 内容监控显示命中列表。子榜单条为“全部 N”加各计划与其未读数，已暂停、会员过期的计划后面用灰色标注“已暂停”“会员过期”；计划选择不保存。每行：未读圆点（强调色，已读留空不改变对齐）、标题、灰色“来源 · 命中词”，右侧为相对命中时间（刚刚、N 分钟前、N 小时前、昨天 HH:MM、M月D日 HH:MM，跨年显示年月日），不显示热度。先加载 30 条，光标进入最后 5 条时自动加载下一页，没有更多后停止；下一页失败时提示错误并停止自动加载。`r` 与定时刷新从第一页重新加载。回车用浏览器打开原文，同时在后台标记已读（不阻塞，失败不影响打开），本地立即去掉圆点并用返回的未读数更新子榜单条与左栏；只看预览不标记已读。`u` 切换全部/只看未读，标题行显示“内容监控 · 只看未读”，开关保存在 `tui-state.json` 的 `monitor_unread`。预览在元信息下显示“命中”行（见 D-26）。没有计划时提示“还没有监控计划，可在网站创建：<网站>/monitoring”；未登录沿用订阅的登录提示，不请求监控接口；401 按 D-34 处理。底部提示含“u 只看未读”（只看未读时为“u 看全部”）。
@@ -82,8 +82,8 @@
   | `menus` | 菜单列表 |
   | `tabs --menu <id>` | 指定菜单下的 Tab |
   | `nodes --menu <id> \| --tab <id>` | 节点列表 |
-  | `list --node <id>` | 榜单 |
-  | `search <关键词> [--days N] [--source …] [--limit N]` | 搜索 |
+  | `list --node <id>` | 榜单（综合热榜可 `--exclude` 排除来源，见 D-69） |
+  | `search <关键词> [--days N] [--source … \| --exclude …] [--sort …] [--limit N]` | 搜索（见 D-69） |
   | `summary <item_key>` | 条目的 AI 总结（需要登录，见 D-26） |
   | `following` | 我的关注 |
   | `monitor plans` / `monitor hits` | 内容监控计划与命中内容（需登录，只读，见 D-27） |
@@ -141,6 +141,12 @@
 - **D-66 一句话交给 Agent 安装**：官网与 README 只提供一句话：“帮我安装今日热榜 CLI 和 Skill：https://cli.rebang.today/install.md”。`site/install.md` 是 CLI 安装指南，供 Agent 读取执行（检查是否已装 → 安装脚本加 `--with-skill` → `rebang skill status` 确认 → 用无需登录的 `rebang list` 验证 → 告诉用户可以怎么问），不包含登录步骤，不修改 shell 配置、不用 sudo；发版时与 `install.sh` 一起上传到下载站根目录。官网以“CLI + Skill 搭配用户自己的 Agent”为主，自己使用命令行与交互界面放在次要位置。
 - **D-67 其他安装渠道**：同一个 `skills/` 目录也支持 `npx skills add rebang-today/rebang-cli -g`，以及 Claude Code 插件市场（仓库根目录 `.claude-plugin/`：`/plugin marketplace add rebang-today/rebang-cli`，`/plugin install rebang@rebang-today`）。这些方式不随 `rebang update` 自动同步，由各自的工具更新。
 - **D-68 `tabs --all`**：列出全部菜单的 Tab，按 KEY 去重，`menus` 字段为所属菜单，供 Agent 一次查到所有可用的 Tab KEY；与 `--menu` 互斥。
+
+- **D-69 搜索与来源筛选**：服务端规则见服务端 docs/access-quota.md，客户端不重复判断会员。
+  - 搜索需要登录。非会员可搜近 1~3 天（`--days 1~3`，默认 3；2 天以自定义日期请求，服务端校验落在近 3 天内），可用 `--source` 限定来源、`--exclude` 排除来源（两者互斥）、`--sort` 排序；更早的时间需要会员，退出码 4，提示说明非会员只能用 1~3。
+  - 服务端在标题与片段中用 U+E000、U+E001 包住命中词，客户端在所有输出（含 JSON）中去掉这两个标记。
+  - 服务端搜索结果里的 `summary`、`summary_locked`（AI 总结命中关键词时）客户端不使用：作用有限，会员需要时用 `rebang summary`。
+  - `list`/`open` 的 `--exclude` 只用于综合热榜（`top` 与 `top-*`），对应服务端 `exclude_tab_keys`；需要登录，没有凭证时直接退出码 3。订阅热榜（`top-user`）非会员仍只预览前几条（`content_access`）。
 
 ### 隐私与分发合规
 

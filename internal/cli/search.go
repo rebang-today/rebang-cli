@@ -34,6 +34,7 @@ type SearchResult struct {
 	StartDate string             `json:"start_date,omitempty"`
 	EndDate   string             `json:"end_date,omitempty"`
 	Sources   []string           `json:"sources,omitempty"`
+	Exclude   []string           `json:"exclude_sources,omitempty"`
 	Sort      string             `json:"sort,omitempty"`
 	Total     int64              `json:"total"`
 	HasMore   bool               `json:"has_more"`
@@ -58,13 +59,24 @@ func SearchWindow(days int, now time.Time) (timeRange, start, end string, err er
 	return "custom", today.AddDate(0, 0, -(days - 1)).Format("2006-01-02"), today.Format("2006-01-02"), nil
 }
 
+// highlightStripper 去掉服务端插入的高亮标记，输出给人和 Agent 的都是原文。
+var highlightStripper = strings.NewReplacer(api.HighlightStart, "", api.HighlightEnd, "")
+
+// SearchFilter 是搜索的来源与排序条件；Sources 与 Exclude 互斥。
+type SearchFilter struct {
+	Sources []string
+	Exclude []string
+	Sort    string
+}
+
 // DoSearch 执行搜索并按 limit 翻页。
-func DoSearch(ctx context.Context, c *api.Client, query string, days int, sources []string, sort string, limit int, now time.Time) (*SearchResult, error) {
+func DoSearch(ctx context.Context, c *api.Client, query string, days int, f SearchFilter, limit int, now time.Time) (*SearchResult, error) {
 	tr, start, end, err := SearchWindow(days, now)
 	if err != nil {
 		return nil, err
 	}
-	res := &SearchResult{Query: query, TimeRange: tr, StartDate: start, EndDate: end, Sources: sources, Sort: sort, Items: []SearchResultItem{}}
+	sources, sort := f.Sources, f.Sort
+	res := &SearchResult{Query: query, TimeRange: tr, StartDate: start, EndDate: end, Sources: sources, Exclude: f.Exclude, Sort: sort, Items: []SearchResultItem{}}
 	if res.TimeRange == "" {
 		res.TimeRange = "default"
 	}
@@ -79,9 +91,14 @@ func DoSearch(ctx context.Context, c *api.Client, query string, days int, source
 		size = 50
 	}
 	for page := 1; ; page++ {
-		p, err := c.Search(ctx, api.SearchQuery{Query: query, TabKeys: sources, TimeRange: tr, StartDate: start, EndDate: end, Sort: sort, Page: page, Size: size})
+		p, err := c.Search(ctx, api.SearchQuery{Query: query, TabKeys: sources, ExcludeTabKeys: f.Exclude, TimeRange: tr, StartDate: start, EndDate: end, Sort: sort, Page: page, Size: size})
 		if err != nil {
-			return nil, api.MapError(err)
+			mapped := api.MapError(err)
+			// 非会员只能搜近 3 天，提示可用的天数。
+			if errs.ExitCode(mapped) == errs.ExitMembership {
+				return nil, errs.Membership("非会员只能搜近 3 天（--days 1~3），更早的时间需要会员")
+			}
+			return nil, mapped
 		}
 		res.Total = p.Total
 		for _, it := range p.List {
@@ -89,7 +106,7 @@ func DoSearch(ctx context.Context, c *api.Client, query string, days int, source
 				break
 			}
 			res.Items = append(res.Items, SearchResultItem{
-				Title: it.Title, URL: it.URL, MobileURL: it.MobileURL, Snippet: it.Snippet,
+				Title: highlightStripper.Replace(it.Title), URL: it.URL, MobileURL: it.MobileURL, Snippet: highlightStripper.Replace(it.Snippet),
 				Source: it.TabKey, SourceName: names[it.TabKey], ItemKey: it.ItemKey,
 				FirstSeen: formatUnix(it.CreatedAt), LastSeen: formatUnix(it.LastSeenAt),
 			})
@@ -104,17 +121,18 @@ func DoSearch(ctx context.Context, c *api.Client, query string, days int, source
 
 func newSearchCmd(a *App) *cobra.Command {
 	var days, limit int
-	var sources []string
+	var sources, exclude []string
 	var sort string
 	cmd := &cobra.Command{
-		Use:   "search <关键词> [--days N] [--source …] [--limit N]",
+		Use:   "search <关键词> [--days N] [--source … | --exclude …] [--sort latest] [--limit N]",
 		Short: "搜索热榜条目",
 		Long: `搜索热榜条目。
 
-需要登录。普通用户默认搜索近 3 天，也可以只搜当天（--days 1）、指定来源、按时间排序；
-搜索更早的时间需要会员，否则返回退出码 4（membership_required）。`,
+需要登录。普通用户默认搜索近 3 天，也可以缩小到 1~2 天、指定或排除来源、按时间排序；
+更早的时间需要会员，否则返回退出码 4（membership_required）。`,
 		Example: `  rebang search 大模型
-  rebang search 英伟达 --days 7 --source weibo --source zhihu -o json`,
+  rebang search 英伟达 --days 7 --source weibo --source zhihu -o json
+  rebang search 英伟达 --exclude douyin,bilibili`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireLogin(); err != nil {
@@ -130,15 +148,11 @@ func newSearchCmd(a *App) *cobra.Command {
 			if sort != "" && sort != "relevance" && sort != "latest" {
 				return errs.Usage("--sort 可选 relevance、latest")
 			}
-			var srcs []string
-			for _, s := range sources {
-				for _, p := range strings.Split(s, ",") {
-					if p = strings.TrimSpace(p); p != "" {
-						srcs = append(srcs, p)
-					}
-				}
+			srcs, excl := splitKeys(sources), splitKeys(exclude)
+			if len(srcs) > 0 && len(excl) > 0 {
+				return errs.Usage("--source 与 --exclude 不能同时使用")
 			}
-			res, err := DoSearch(cmd.Context(), a.Client(), q, days, srcs, sort, limit, a.Now())
+			res, err := DoSearch(cmd.Context(), a.Client(), q, days, SearchFilter{Sources: srcs, Exclude: excl, Sort: sort}, limit, a.Now())
 			if err != nil {
 				return err
 			}
@@ -170,8 +184,9 @@ func newSearchCmd(a *App) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().IntVar(&days, "days", 0, "搜索最近 N 天（1~365；默认普通用户近 3 天、会员近一年，普通用户只能用 1 或 3）")
+	cmd.Flags().IntVar(&days, "days", 0, "搜索最近 N 天（1~365；默认普通用户近 3 天、会员近一年；普通用户只能用 1~3）")
 	cmd.Flags().StringSliceVar(&sources, "source", nil, "限定来源（Tab KEY），可重复或用逗号分隔")
+	cmd.Flags().StringSliceVar(&exclude, "exclude", nil, "排除来源（Tab KEY），可重复或用逗号分隔；与 --source 互斥")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "最多返回条数（1~200）")
 	cmd.Flags().StringVar(&sort, "sort", "", "排序：relevance（默认）或 latest")
 	return cmd
@@ -183,4 +198,17 @@ func formatShort(rfc string) string {
 		return ""
 	}
 	return t.In(cst).Format("2006-01-02 15:04")
+}
+
+// splitKeys 拆分可重复、可逗号分隔的 Tab KEY 参数，去掉空白与空项。
+func splitKeys(values []string) []string {
+	var out []string
+	for _, s := range values {
+		for _, p := range strings.Split(s, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }

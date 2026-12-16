@@ -62,6 +62,11 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ok(map[string]any{"nodes": []map[string]any{{"node_id": "n-weibo", "name": "微博热搜", "subtitle": "实时"}}})
 	case "/v1/latest_list":
 		q := r.URL.Query()
+		// 来源筛选只对登录用户开放。
+		if len(q["exclude_tab_keys"]) > 0 && !authed {
+			fail(401, 1004, "unauthorized")
+			return
+		}
 		if q.Get("node_id") == "locked" {
 			ok(map[string]any{"list": []any{}, "content_access": map[string]any{"mode": "locked", "reason": "membership_required"}})
 			return
@@ -83,19 +88,22 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/v1/item/search/options":
 		ok(map[string]any{"timezone": "Asia/Shanghai", "tabs": []map[string]any{{"key": "weibo", "name": "微博"}}})
 	case "/v1/item/search":
-		// 需要登录；非会员可以筛选来源、排序，时间只能是当天或近 3 天。
+		// 需要登录；非会员可以筛选来源、排序，时间只能在近 3 天内（含近 3 天内的自定义日期）。
 		if !authed {
 			fail(401, 1004, "unauthorized")
 			return
 		}
 		q := r.URL.Query()
-		if tr := q.Get("time_range"); (tr != "" && tr != "today" && tr != "3d") || q.Get("start_date") != "" {
+		threeDaysAgo := time.Now().In(cst).AddDate(0, 0, -2).Format("2006-01-02")
+		if tr := q.Get("time_range"); (tr != "" && tr != "today" && tr != "3d" && tr != "custom") || (tr == "custom" && q.Get("start_date") < threeDaysAgo) {
 			if !f.vip {
 				fail(400, 1018, "user not vip")
 				return
 			}
 		}
-		ok(map[string]any{"page": 1, "size": 20, "total": 1, "has_more": false, "list": []map[string]any{{"item_key": "k1", "title": "大模型发布", "tab_key": "weibo", "www_url": "https://weibo.com/1", "last_seen_at": 1763000000}}})
+		// 命中词带高亮标记。
+		item := map[string]any{"item_key": "k1", "title": "\uE000大模型\uE001发布", "snippet": "新一代\uE000大模型\uE001", "tab_key": "weibo", "www_url": "https://weibo.com/1", "last_seen_at": 1763000000}
+		ok(map[string]any{"page": 1, "size": 20, "total": 1, "has_more": false, "list": []map[string]any{item}})
 	case "/v1/user/account":
 		if !authed {
 			fail(401, 1004, "unauthorized")
@@ -119,16 +127,12 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		ok(map[string]any{"tab_info": []map[string]any{}})
 	case "/v1/item/insight":
-		// 需要登录；quotaKey 模拟非会员带额度的返回，usedUpKey 模拟免费次数用完。
+		// 需要登录。
 		if !authed {
 			fail(401, 1004, "unauthorized")
 			return
 		}
 		switch r.URL.Query().Get("item_key") {
-		case quotaKey:
-			ok(map[string]any{"summary_short": "有额度", "detail": map[string]any{}, "quota": map[string]any{"limit": 3, "remaining": 2}})
-		case usedUpKey:
-			fail(403, 1083, "free quota used up")
 		case summaryKey:
 			w.Write([]byte(`{"code":200,"msg":"ok","data":{"summary_short":"一句**话**总结","detail":{"quotes":["旧"],"reactions":{"mood":"多数支持","voices":[{"by":"网友甲","text":"不错","quote":"原话"}]},"points":["要点**一**"]},"keywords":["k"],"debug":{"model":"m"}}}`))
 		default:
@@ -385,6 +389,28 @@ func TestSearchMembership(t *testing.T) {
 	if last := h.api.requests[len(h.api.requests)-1].URL.Query(); last.Get("time_range") != "3d" || last.Get("sort") != "latest" {
 		t.Fatal(last)
 	}
+	// 高亮标记被去掉。
+	if v.Items[0].Title != "大模型发布" || v.Items[0].Snippet != "新一代大模型" {
+		t.Fatal(out)
+	}
+	// 非会员可以搜近 2 天（自定义日期），超过 3 天时提示可用的天数。
+	if _, stderr, code := h.run(false, "search", "大模型", "--days", "2"); code != 0 {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	_, stderr, code = h.run(false, "search", "大模型", "--days", "5")
+	if code != errs.ExitMembership || !strings.Contains(stderr, "--days 1~3") {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	// 排除来源；与 --source 互斥。
+	if _, stderr, code := h.run(false, "search", "大模型", "--exclude", "douyin, bilibili"); code != 0 {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	if last := h.api.requests[len(h.api.requests)-1].URL.Query(); len(last["exclude_tab_keys"]) != 2 || last.Get("exclude_tab_keys") != "douyin" {
+		t.Fatal(last)
+	}
+	if _, _, code := h.run(false, "search", "大模型", "--source", "weibo", "--exclude", "douyin"); code != errs.ExitUsage {
+		t.Fatal(code)
+	}
 	// 会员可以搜索更早的时间
 	h.api.vip = true
 	_, _, code = h.run(false, "search", "大模型", "--days", "7", "--source", "weibo,zhihu")
@@ -394,6 +420,34 @@ func TestSearchMembership(t *testing.T) {
 	last := h.api.requests[len(h.api.requests)-1].URL.Query()
 	if last.Get("time_range") != "7d" || len(last["tab_keys"]) != 2 {
 		t.Fatal(last)
+	}
+}
+
+func TestListExcludeSources(t *testing.T) {
+	h := newHarness(t)
+	// 只用于综合热榜。
+	if _, _, code := h.run(false, "list", "--tab", "weibo", "--exclude", "douyin"); code != errs.ExitUsage {
+		t.Fatal(code)
+	}
+	// 未登录时不发请求，直接退出码 3。
+	n := len(h.api.requests)
+	if _, _, code := h.run(false, "list", "--tab", "top", "--exclude", "douyin"); code != errs.ExitAuth || len(h.api.requests) != n {
+		t.Fatal(code)
+	}
+	t.Setenv(credentials.EnvToken, "rb_cli_valid")
+	out, stderr, code := h.run(false, "list", "--tab", "top", "--sub-tab", "today", "--exclude", "douyin,bilibili", "-n", "3")
+	if code != 0 {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	var v ListResult
+	decode(t, out, &v)
+	last := h.api.requests[len(h.api.requests)-1].URL.Query()
+	if len(v.Exclude) != 2 || len(last["exclude_tab_keys"]) != 2 {
+		t.Fatalf("%s %s", out, last)
+	}
+	// open 使用同样的参数。
+	if _, stderr, code := h.run(false, "open", "1", "--tab", "top-tech", "--exclude", "douyin", "--print"); code != 0 {
+		t.Fatalf("%d %s", code, stderr)
 	}
 }
 

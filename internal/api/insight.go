@@ -21,22 +21,22 @@ type InsightShort struct {
 type Insight struct {
 	SummaryShort string          `json:"summary_short"`
 	Detail       json.RawMessage `json:"detail"`
-	// Quota 是非会员当天的免费额度（已计入本条）；会员或服务端未限制时为 nil。
-	Quota *InsightQuota `json:"quota,omitempty"`
-}
-
-// InsightQuota 非会员当天可看的 AI 总结条数与剩余条数。
-type InsightQuota struct {
-	Limit     int64 `json:"limit"`
-	Remaining int64 `json:"remaining"`
 }
 
 // InsightDetail 是 detail 中客户端认识的分区，任何分区都可能缺失。
 type InsightDetail struct {
-	Points     []string           `json:"points,omitempty"`
-	Timeline   []InsightEvent     `json:"timeline,omitempty"`
-	Viewpoints []InsightViewpoint `json:"viewpoints,omitempty"`
-	Reactions  *InsightReactions  `json:"reactions,omitempty"`
+	// Digest 是多条消息汇总（早报、快讯合集等）的逐条速览，有它时一般没有 points、timeline。
+	Digest     []InsightDigestItem `json:"digest,omitempty"`
+	Points     []string            `json:"points,omitempty"`
+	Timeline   []InsightEvent      `json:"timeline,omitempty"`
+	Viewpoints []InsightViewpoint  `json:"viewpoints,omitempty"`
+	Reactions  *InsightReactions   `json:"reactions,omitempty"`
+}
+
+// InsightDigestItem 汇总里的一则消息，Text 可为空。
+type InsightDigestItem struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
 }
 
 // InsightEvent 经过中的一条，Time 可为空。
@@ -79,6 +79,7 @@ func (in *Insight) ParseDetail() InsightDetail {
 			return InsightDetail{}
 		}
 		d = InsightDetail{}
+		_ = json.Unmarshal(parts["digest"], &d.Digest)
 		_ = json.Unmarshal(parts["points"], &d.Points)
 		_ = json.Unmarshal(parts["timeline"], &d.Timeline)
 		_ = json.Unmarshal(parts["viewpoints"], &d.Viewpoints)
@@ -122,7 +123,7 @@ func (c *Client) InsightsBatch(ctx context.Context, keys []string) (map[string]I
 	return out, nil
 }
 
-// Insight GET /v1/item/insight?item_key=（需要登录，非会员按天限条数）。没有总结时服务端返回 404。
+// Insight GET /v1/item/insight?item_key=（需要登录；CLI 只给会员请求，见 D-26）。没有总结时服务端返回 404。
 func (c *Client) Insight(ctx context.Context, itemKey string) (*Insight, error) {
 	var out Insight
 	err := c.do(ctx, http.MethodGet, "/item/insight", url.Values{"item_key": {itemKey}}, nil, &out)

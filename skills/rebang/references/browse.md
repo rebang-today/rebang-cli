@@ -55,6 +55,7 @@ JSON：`--menu` 时为 `nodes[]`（`node_id`、`name`、`subtitle`、`desc`、`s
 rebang list --tab weibo -n 20 -o json
 rebang list --tab github --sub-tab daily -n 10 -o json
 rebang list --node <NODE_ID> -o json
+rebang list --tab top --exclude douyin,bilibili -o json   # 综合热榜排除来源（需登录）
 ```
 
 | 参数 | 说明 |
@@ -62,13 +63,14 @@ rebang list --node <NODE_ID> -o json
 | `--tab <KEY>` | 一级 Tab |
 | `--sub-tab <KEY>` | 二级 Tab，配合 `--tab`；不指定时使用默认分榜 |
 | `--node <NODE_ID>` | 节点，与 `--tab` 二选一 |
+| `--exclude <KEY>` | 只用于综合热榜（`--tab top` 或 `top-*`）：排除这些来源后重新排名，可重复或用逗号分隔；需要登录，未登录退出码 3 |
 | `-n, --limit <N>` | 最多返回条数，1~500，默认 30 |
 
 JSON：
 
 - `items[]`：`rank`、`title`、`url`、`mobile_url`、`desc`（简介）、`heat`（热度文本，可能为空）、`label`（如“热”“新”）、`published_at`、`item_key`（用于 `summary`）、`extra_info`（平台原始字段，不稳定，尽量不用）。
 - `is_ranking`：是否是有名次的排行榜；为 false 时 `rank` 只是顺序。
-- `node_id`、`tab`、`sub_tab`、`snapshot_id`、`next_refresh_at`（下次刷新时间）。
+- `node_id`、`tab`、`sub_tab`、`exclude_sources`（用了 `--exclude` 时）、`snapshot_id`、`next_refresh_at`（下次刷新时间）。
 - `content_access`：`mode` 为 `preview` 时非会员只能看到前 `preview_limit` 条，需要如实说明结果不完整；榜单完全仅对会员开放时退出码为 4。
 
 ## rebang open
