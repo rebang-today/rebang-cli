@@ -5,11 +5,19 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"runtime"
 
 	"github.com/rebang-today/rebang-cli/internal/cli"
+	"github.com/rebang-today/rebang-cli/internal/update"
 )
 
 func main() {
+	if runtime.GOOS == "windows" {
+		// 静默清理上次 Windows 自升级遗留的 .old，绝不向标准输出或标准错误写入任何内容。
+		if exe, err := cli.Executable(); err == nil {
+			update.CleanupOld(exe)
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	app := cli.NewApp()
 	app.RunTUI = runTUI

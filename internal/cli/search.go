@@ -101,17 +101,20 @@ func DoSearch(ctx context.Context, c *api.Client, query string, days int, f Sear
 			return nil, mapped
 		}
 		res.Total = p.Total
+		consumed := 0
 		for _, it := range p.List {
 			if len(res.Items) >= limit {
 				break
 			}
+			consumed++
 			res.Items = append(res.Items, SearchResultItem{
 				Title: highlightStripper.Replace(it.Title), URL: it.URL, MobileURL: it.MobileURL, Snippet: highlightStripper.Replace(it.Snippet),
 				Source: it.TabKey, SourceName: names[it.TabKey], ItemKey: it.ItemKey,
 				FirstSeen: formatUnix(it.CreatedAt), LastSeen: formatUnix(it.LastSeenAt),
 			})
 		}
-		res.HasMore = p.HasMore
+		// 当页因触达 --limit 提前截断仍有未消费条目时，保留 has_more = true。
+		res.HasMore = p.HasMore || consumed < len(p.List)
 		if !p.HasMore || len(res.Items) >= limit || len(p.List) == 0 {
 			break
 		}

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/mattn/go-runewidth"
 )
 
@@ -214,22 +215,13 @@ func strip(labels []string, cur, start, x0, avail int) (segs []seg, left, right 
 	var lo, hi int
 	if start >= 0 {
 		lo, hi = windowFrom(ws, start, avail)
-		left, right = lo > 0, hi < len(labels)-1
-		if hi < lo {
-			return nil, left, right
-		}
-		x := x0
-		if left {
-			x++
-		}
-		for i := lo; i <= hi; i++ {
-			segs = append(segs, seg{span{i, x, x + ws[i]}, texts[i]})
-			x += ws[i]
-		}
-		return segs, left, right
+	} else {
+		lo, hi = window(ws, cur, avail)
 	}
-	lo, hi = window(ws, cur, avail)
 	left, right = lo > 0, hi < len(labels)-1
+	if hi < lo {
+		return nil, left, right
+	}
 	room := avail
 	if left {
 		room--
@@ -237,11 +229,22 @@ func strip(labels []string, cur, start, x0, avail int) (segs []seg, left, right 
 	if right {
 		room--
 	}
-	if ws[cur] > room {
-		// 当前项自己都放不下：只显示截断后的当前项。
-		lo, hi = cur, cur
-		texts[cur] = pad(" "+runewidth.Truncate(labels[cur], room-2, "…")+" ", room)
-		ws[cur] = runewidth.StringWidth(texts[cur])
+	if ws[lo] > room {
+		// 单项本身超过可用宽度（含滚轮平移到超长子榜单/监控计划名）：只显示截断后的这一项，避免整行溢出软换行。
+		hi = lo
+		right = hi < len(labels)-1
+		room = avail
+		if left {
+			room--
+		}
+		if right {
+			room--
+		}
+		if room <= 0 {
+			return nil, left, right && avail > 1
+		}
+		texts[lo] = pad(" "+ansi.Truncate(labels[lo], max(room-2, 0), "…")+" ", room)
+		ws[lo] = lipgloss.Width(texts[lo])
 	}
 	x := x0
 	if left {
@@ -689,7 +692,11 @@ func (m *model) listLines(w, h int) []string {
 		out = append(out, marker(sel, focused)+line)
 	}
 	if m.listNotice != "" && len(out) < h {
-		out = append(out, "", styleNotice.Render(pad(" ★ "+m.listNotice, w)))
+		// 仅剩最后 1 行空间时省略前置空行，避免提示语超出 h 行被 fill 裁掉。
+		if len(out)+1 < h {
+			out = append(out, "")
+		}
+		out = append(out, styleNotice.Render(pad(" ★ "+m.listNotice, w)))
 	}
 	return fill(out, w, h)
 }
@@ -987,7 +994,7 @@ func (m *model) helpBody(w, h int) []string {
 	}
 	for _, l := range lines {
 		if lipgloss.Width(l)+left > w {
-			l = runewidth.Truncate(l, w-left, "…")
+			l = ansi.Truncate(l, max(w-left, 0), "…")
 		}
 		out = append(out, spaces(left)+l)
 	}
@@ -1005,15 +1012,15 @@ func helpLines() []string {
 	return out
 }
 
-// pad 按显示宽度截断并补齐到 w 列。
+// pad 按可见显示宽度（跳过 ANSI 转义序列）截断并补齐到 w 列。
 func pad(s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	sw := runewidth.StringWidth(s)
+	sw := lipgloss.Width(s)
 	if sw > w {
-		s = runewidth.Truncate(s, w, "…")
-		sw = runewidth.StringWidth(s)
+		s = ansi.Truncate(s, w, "…")
+		sw = lipgloss.Width(s)
 	}
 	return s + spaces(w-sw)
 }

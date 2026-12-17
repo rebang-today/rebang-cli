@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"aead.dev/minisign"
 
@@ -147,35 +149,69 @@ func ManagedBy(exe string) string {
 
 // Replace 原子替换可执行文件。Windows 无法覆盖运行中的程序，先把旧文件改名。
 func Replace(exe string, bin []byte) error {
+	return replaceBinary(exe, bin, runtime.GOOS == "windows", os.Rename, time.Sleep)
+}
+
+func replaceBinary(exe string, bin []byte, isWindows bool, rename func(string, string) error, sleep func(time.Duration)) error {
 	dir := filepath.Dir(exe)
 	tmp, err := os.CreateTemp(dir, ".rebang-new-*")
 	if err != nil {
 		return errs.New(errs.ExitGeneral, errs.CodeGeneral, "没有写入 "+dir+" 的权限", "使用有权限的用户重新运行，或重新执行安装脚本").WithCause(err)
 	}
 	tmpName := tmp.Name()
+	cleanup := func() { _ = os.Remove(tmpName) }
 	if _, err := tmp.Write(bin); err != nil {
-		tmp.Close()
-		os.Remove(tmpName)
+		_ = tmp.Close()
+		cleanup()
 		return err
 	}
-	tmp.Close()
+	// 先刷盘并校验关闭错误，避免磁盘满或页缓存写入失败时把半截二进制替换成正式程序。
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return err
+	}
 	if err := os.Chmod(tmpName, 0o755); err != nil {
-		os.Remove(tmpName)
+		cleanup()
 		return err
 	}
-	if runtime.GOOS == "windows" {
-		old := exe + ".old"
+	old := exe + ".old"
+	movedOld := false
+	if isWindows {
 		_ = os.Remove(old)
-		if err := os.Rename(exe, old); err != nil {
-			os.Remove(tmpName)
-			return err
+		if err := rename(exe, old); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				cleanup()
+				return err
+			}
+		} else {
+			movedOld = true
 		}
 	}
-	if err := os.Rename(tmpName, exe); err != nil {
-		os.Remove(tmpName)
-		return err
+	attempts := 1
+	if isWindows {
+		// 杀毒软件对新落盘可执行文件的实时扫描可能触发短暂共享冲突，退避重试 3 次。
+		attempts = 4
 	}
-	return nil
+	var renameErr error
+	for i := 0; i < attempts; i++ {
+		if i > 0 && sleep != nil {
+			sleep(time.Duration(i) * 50 * time.Millisecond)
+		}
+		if renameErr = rename(tmpName, exe); renameErr == nil {
+			return nil
+		}
+	}
+	if movedOld {
+		// 替换失败时把 .old 回滚回原路径，防止原有 rebang.exe 丢失。
+		_ = rename(old, exe)
+	}
+	cleanup()
+	return renameErr
 }
 
 // CleanupOld 删除 Windows 升级后残留的旧程序。

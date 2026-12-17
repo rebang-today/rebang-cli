@@ -35,7 +35,7 @@ JSON：
 - `query`、`time_range`、`start_date`、`end_date`、`sources`、`sort`：本次实际使用的条件。
 - `total`：命中总数；`has_more`：是否还有更多（增大 `-n` 或缩小条件）。
 - `exclude_sources`：用了 `--exclude` 时排除的来源。
-- `items[]`：`title`、`url`、`mobile_url`、`snippet`（命中片段）、`source`（Tab KEY）、`source_name`（平台名）、`item_key`、`first_seen_at`（首次上榜）、`last_seen_at`（最后在榜），以及：
+- `items[]`：`title`、`url`、`mobile_url`、`snippet`（命中片段）、`source`（Tab KEY）、`source_name`（平台名）、`item_key`（用于 `summary`）、`first_seen_at`（首次上榜）、`last_seen_at`（最后在榜）。
 
 ## 写好关键词
 

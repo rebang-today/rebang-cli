@@ -84,7 +84,7 @@ rebang open https://example.com/a           # 在用户的浏览器中打开
 
 | 参数 | 说明 |
 | --- | --- |
-| `--node`、`--tab`、`--sub-tab` | 参数是序号时指定榜单，与 `list` 相同 |
+| `--node`、`--tab`、`--sub-tab`、`--exclude` | 参数是序号时指定榜单，与 `list` 相同（`--exclude` 用于综合热榜排除来源，需登录） |
 | `--print` | 只输出链接，不打开浏览器 |
 | `--mobile` | 优先使用移动版链接 |
 

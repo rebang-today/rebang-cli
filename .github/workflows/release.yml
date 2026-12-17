@@ -117,7 +117,23 @@ jobs:
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
         run: |
           # min_version 沿用线上值；需要强制升级时手动修改线上 manifest（D-51）。
-          min="$(curl -fsSL "$CDN_BASE_URL/manifest.json" 2>/dev/null | jq -r '.min_version // empty' || true)"
+          # 仅首次发布（404）允许为空；网络抖动、非 200/404 或 JSON 解析失败时必须失败中止，避免静默清空强制升级门槛。
+          tmp_manifest="$RUNNER_TEMP/online-manifest.json"
+          code="$(curl -sSL -w '%{http_code}' -o "$tmp_manifest" "$CDN_BASE_URL/manifest.json")"
+          case "$code" in
+            200)
+              jq -e 'type == "object"' "$tmp_manifest" > /dev/null
+              min="$(jq -r '.min_version // empty' "$tmp_manifest")"
+              ;;
+            404)
+              min=""
+              ;;
+            *)
+              echo "::error::读取线上 manifest.json 失败（HTTP $code），已中止发版以防覆盖 min_version"
+              exit 1
+              ;;
+          esac
+          rm -f "$tmp_manifest"
           go run ./tools/manifestgen \
             -version "$GITHUB_REF_NAME" \
             -min-version "$min" \
@@ -126,9 +142,18 @@ jobs:
             -checksums dist/checksums.txt \
             -o dist/manifest.json
           cat dist/manifest.json
-          # 写入前确认下载站上的安装包可以下载，避免客户端拿到无法下载的版本。
-          url="$(jq -r '.platforms["linux/amd64"].url' dist/manifest.json)"
-          curl -fsSI "$url" > /dev/null
+          # 写入前确认全部 6 个平台的安装包与签名文件（共 12 个地址）均可访问，避免客户端拿到无法下载或无法验签的版本。
+          urls="$(jq -er '.platforms[] | .url, .signature_url' dist/manifest.json)"
+          count=0
+          while IFS= read -r url; do
+            [ -n "$url" ] || continue
+            curl -fsSI "$url" > /dev/null
+            count=$((count + 1))
+          done <<< "$urls"
+          if [ "$count" -ne 12 ]; then
+            echo "::error::manifest.json 预期包含 12 个发布物与签名地址，实际探活 $count 个"
+            exit 1
+          fi
           aws configure set default.s3.addressing_style virtual
           aws s3 cp dist/manifest.json "s3://$OSS_BUCKET/manifest.json" \
             --endpoint-url "$OSS_ENDPOINT" --only-show-errors \

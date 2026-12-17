@@ -2,13 +2,16 @@ package tui
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
+	"github.com/rebang-today/rebang-cli/internal/api"
 	"github.com/rebang-today/rebang-cli/internal/cli"
 	"github.com/rebang-today/rebang-cli/internal/errs"
 	"github.com/rebang-today/rebang-cli/internal/golden"
@@ -185,5 +188,111 @@ func TestThemeColorsMatchWebsite(t *testing.T) {
 	}
 	if styleRankTop.GetForeground() != lipgloss.TerminalColor(colorRankTop) || colorRankTop.Dark != "#F7670D" {
 		t.Fatal("前 3 名序号应单独使用网站橙色，不跟随强调色")
+	}
+}
+
+var validCSIPat = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
+
+func assertNoBrokenANSIAndWidth(t *testing.T, v string, w int) {
+	t.Helper()
+	for idx, l := range strings.Split(v, "\n") {
+		if lw := lipgloss.Width(l); lw > w {
+			t.Fatalf("第 %d 行可见宽度 %d 超过终端宽度 %d：%q", idx, lw, w, l)
+		}
+		// 剥离全部合法完整的 CSI 序列后不应残留任何半截 \x1b 控制符。
+		rest := validCSIPat.ReplaceAllString(l, "")
+		if strings.ContainsRune(rest, '\x1b') {
+			t.Fatalf("第 %d 行存在被截断劈裂的 ANSI 控制序列：%q", idx, l)
+		}
+	}
+}
+
+func TestANSI256NarrowScreenNoBrokenEscape(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
+
+	f := newFake()
+	m := start(t, f, Options{LoggedIn: true, Now: fixedNow})
+	if !strings.Contains(m.View(), "\x1b[") {
+		t.Fatal("ANSI256 模式下应输出真实 ANSI 样式控制码")
+	}
+
+	for _, sz := range [][2]int{{40, 10}, {44, 12}, {48, 14}, {55, 12}, {56, 10}, {70, 14}} {
+		m.Update(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
+		assertNoBrokenANSIAndWidth(t, m.View(), sz[0])
+
+		// 帮助页窄屏截断（含 ANSI 高亮按键）。
+		key(t, m, "?")
+		assertNoBrokenANSIAndWidth(t, m.View(), sz[0])
+		key(t, m, "esc")
+
+		// 搜索输入框（含反色光标与长中文关键词截断）。
+		key(t, m, "/")
+		m.input.SetValue("这是一个非常长的搜索关键词用于在彩色窄屏终端下测试输入框截断不会劈裂控制序列")
+		assertNoBrokenANSIAndWidth(t, m.View(), sz[0])
+		key(t, m, "esc")
+	}
+
+	// 空状态/错误长行在彩色窄屏下的 pad 截断。
+	fe := newFake()
+	fe.listErr = errs.Network(errors.New("dial tcp 127.0.0.1:9898: connect: connection refused with very long message"))
+	me := start(t, fe, Options{Now: fixedNow})
+	me.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
+	assertNoBrokenANSIAndWidth(t, me.View(), 40)
+}
+
+func TestWheelPanOversizedSubTabDoesNotOverflow(t *testing.T) {
+	f := newFake()
+	f.data[1].tabs[1].Children = []api.SubTab{
+		{Key: "hot", Name: "热搜"},
+		{Key: "long", Name: "超长子榜单与监控计划名称在鼠标滚轮横向平移时必须单项截断不能溢出终端宽度"},
+		{Key: "news", Name: "要闻"},
+	}
+	m := start(t, f, Options{Now: fixedNow})
+	key(t, m, "j")
+	settle(t, m)
+	key(t, m, "l")
+
+	for _, w := range []int{44, 60} {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 12})
+		for step := 0; step < 4; step++ {
+			wheel(m, m.rightX()+4, 2, tea.MouseButtonWheelDown)
+			v := m.View()
+			assertNoBrokenANSIAndWidth(t, v, w)
+		}
+		stripLine := strings.Split(plainView(m), "\n")[2]
+		// 往回滚到中间超长子榜单，确认出现截断省略号且行宽不超限。
+		wheel(m, m.rightX()+4, 2, tea.MouseButtonWheelUp)
+		v := m.View()
+		assertNoBrokenANSIAndWidth(t, v, w)
+		stripLine = strings.Split(plainView(m), "\n")[2]
+		if !strings.Contains(stripLine, "超长子榜单") || !strings.Contains(stripLine, "…") {
+			t.Fatalf("超长子榜单平移后应被截断显示：%q", stripLine)
+		}
+	}
+}
+
+func TestListNoticeVisibleAtBoundaryHeight(t *testing.T) {
+	f := newFake()
+	m := start(t, f, Options{Now: fixedNow})
+	m.items = []row{
+		{title: "条目1", url: "https://e.com/1"},
+		{title: "条目2", url: "https://e.com/2"},
+		{title: "条目3", url: "https://e.com/3"},
+		{title: "条目4", url: "https://e.com/4"},
+		{title: "条目5", url: "https://e.com/5"},
+	}
+	m.listNotice = "非会员仅展示部分内容，开通会员查看完整榜单"
+
+	// 列表高度恰好等于 len(items)+1（6 行）时，省略前置空行保留提示，不被 fill 切掉。
+	lines6 := m.listLines(60, 6)
+	if len(lines6) != 6 || !strings.Contains(golden.StripANSI(lines6[5]), "★ 非会员仅展示部分内容") {
+		t.Fatalf("边界行数 h=len+1 时应完整保留 listNotice：%v", lines6)
+	}
+	// 列表高度充裕（>= len(items)+2）时，保留原有的前置空行分隔。
+	lines7 := m.listLines(60, 7)
+	if len(lines7) != 7 || strings.TrimSpace(golden.StripANSI(lines7[5])) != "" || !strings.Contains(golden.StripANSI(lines7[6]), "★ 非会员仅展示部分内容") {
+		t.Fatalf("高度充裕时应保留前置空行：%v", lines7)
 	}
 }

@@ -22,15 +22,19 @@ type Tab struct {
 	Key      string   `json:"key"`
 	Name     string   `json:"name"`
 	Type     string   `json:"type,omitempty"`
+	Scope    string   `json:"scope,omitempty"`
+	PlanID   int64    `json:"plan_id,omitempty"`
 	Children []SubTab `json:"child"`
 }
 
 // SubTab 二级 Tab。
 type SubTab struct {
-	ID   int64  `json:"id"`
-	Key  string `json:"key"`
-	Name string `json:"name"`
-	Type string `json:"type,omitempty"`
+	ID     int64  `json:"id"`
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+	Type   string `json:"type,omitempty"`
+	Scope  string `json:"scope,omitempty"`
+	PlanID int64  `json:"plan_id,omitempty"`
 }
 
 // Node 榜单节点。
@@ -41,6 +45,8 @@ type Node struct {
 	Desc          string `json:"desc"`
 	SourceWebsite string `json:"source_website"`
 	Type          string `json:"type,omitempty"`
+	Scope         string `json:"scope,omitempty"`
+	PlanID        int64  `json:"plan_id,omitempty"`
 }
 
 // Menus GET /v1/menus。

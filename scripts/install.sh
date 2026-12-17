@@ -26,9 +26,10 @@ need() { command -v "$1" >/dev/null 2>&1 || die "需要 $1"; }
 
 fetch() {
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --retry 2 -A "rebang-install" "$1"
+		curl -fsSL --connect-timeout 15 --max-time 300 --retry 2 -A "rebang-install" "$1"
 	elif command -v wget >/dev/null 2>&1; then
-		wget -qO- -U "rebang-install" "$1"
+		# 仅保留 GNU 与 BusyBox wget 共有的超时参数，兼容 Alpine 等精简容器环境。
+		wget -qO- -T 30 -U "rebang-install" "$1"
 	else
 		die "需要 curl 或 wget"
 	fi
@@ -136,7 +137,12 @@ main() {
 	[ -n "$want" ] || die "缺少 $platform 安装包的 sha256"
 
 	tmp="$(mktemp -d)"
-	trap 'rm -rf "$tmp"' EXIT INT TERM
+	stage="$INSTALL_DIR/.rebang.tmp.$$"
+	cleanup() {
+		rm -rf "$tmp"
+		rm -f "$stage"
+	}
+	trap cleanup EXIT INT TERM
 	say "正在下载 rebang ${ver}（${platform}）…"
 	fetch "$url" > "$tmp/rebang.tar.gz" || die "下载失败：$url"
 	got="$(sha256 "$tmp/rebang.tar.gz")"
@@ -144,8 +150,10 @@ main() {
 	tar -xzf "$tmp/rebang.tar.gz" -C "$tmp" rebang || die "解压失败"
 
 	mkdir -p "$INSTALL_DIR"
-	chmod 755 "$tmp/rebang"
-	mv -f "$tmp/rebang" "$INSTALL_DIR/rebang"
+	# 先写入目标同目录临时文件再同文件系统 mv，确保并发调用下原子替换。
+	cp "$tmp/rebang" "$stage"
+	chmod 755 "$stage"
+	mv -f "$stage" "$INSTALL_DIR/rebang"
 	say "已安装到 $INSTALL_DIR/rebang"
 
 	case ":$PATH:" in

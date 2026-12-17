@@ -63,6 +63,54 @@ func TestRejectsNewerVersion(t *testing.T) {
 	}
 }
 
+func TestTokenTrimsWhitespace(t *testing.T) {
+	t.Setenv("REBANG_CONFIG_DIR", t.TempDir())
+	if err := SetToken("  rb_cli_file_tok\n"); err != nil {
+		t.Fatal(err)
+	}
+	// 纯空白环境变量视同未设置，回退到文件凭证。
+	t.Setenv(EnvToken, "  \t\n ")
+	if tok, src := Token(); tok != "rb_cli_file_tok" || src != SourceFile {
+		t.Fatalf("got %q %s", tok, src)
+	}
+	// 带首尾空白的环境变量自动去除空白。
+	t.Setenv(EnvToken, "  rb_cli_env_tok\r\n")
+	if tok, src := Token(); tok != "rb_cli_env_tok" || src != SourceEnv {
+		t.Fatalf("got %q %s", tok, src)
+	}
+}
+
+func TestCorruptedOrNewerFilePreservesDeviceID(t *testing.T) {
+	for name, raw := range map[string]string{
+		"newer_version": `{"version":99,"device_id":"dev_keep_99","token":"x"}`,
+		"corrupted":     `{"version":1,"device_id":"dev_keep_bad",`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("REBANG_CONFIG_DIR", t.TempDir())
+			t.Setenv(EnvToken, "")
+			p, _ := Path()
+			if err := os.MkdirAll(os.Getenv("REBANG_CONFIG_DIR"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := SetToken("rb_cli_new"); err == nil {
+				t.Fatal("SetToken should fail on non-ErrNotExist Load error")
+			}
+			if got, _ := os.ReadFile(p); string(got) != raw {
+				t.Fatalf("SetToken overwrote auth.json: %q", got)
+			}
+			if err := ClearToken(); err == nil {
+				t.Fatal("ClearToken should fail on non-ErrNotExist Load error")
+			}
+			if got, err := os.ReadFile(p); err != nil || string(got) != raw {
+				t.Fatalf("ClearToken removed or altered auth.json: err=%v got=%q", err, got)
+			}
+		})
+	}
+}
+
 func TestMask(t *testing.T) {
 	if got := Mask("rb_cli_abcdefghijklmnop"); got != "rb_cli_…mnop" {
 		t.Fatal(got)

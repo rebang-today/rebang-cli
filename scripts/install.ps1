@@ -52,10 +52,12 @@ function Install-Rebang([string[]]$opts) {
     $cdn = if ($env:REBANG_CDN) { $env:REBANG_CDN.TrimEnd('/') } else { 'https://cli.rebang.today' }
     $dir = if ($env:REBANG_INSTALL_DIR) { $env:REBANG_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\rebang' }
 
-    $arch = switch ($env:PROCESSOR_ARCHITECTURE) {
+    # 优先读取 WOW64 原生系统架构，避免 64 位系统上的 32 位宿主子进程误判为 x86。
+    $rawArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    $arch = switch ($rawArch) {
         'AMD64' { 'amd64' }
         'ARM64' { 'arm64' }
-        default { throw "不支持的架构：$($env:PROCESSOR_ARCHITECTURE)" }
+        default { throw "不支持的架构：$rawArch" }
     }
     $platform = "windows/$arch"
     $headers = @{ 'User-Agent' = 'rebang-install' }
@@ -88,13 +90,26 @@ function Install-Rebang([string[]]$opts) {
 
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         $target = Join-Path $dir 'rebang.exe'
-        # 正在运行的程序不能覆盖，先改名。
-        if (Test-Path $target) { Move-Item -Force $target "$target.old" }
-        Copy-Item -Force (Join-Path $tmp 'rebang.exe') $target
-        Remove-Item -Force "$target.old" -ErrorAction SilentlyContinue
+        $old = "$target.old"
+        # 正在运行的程序不能覆盖，先改名；拷贝失败时回滚原程序，避免丢失旧二进制。
+        $movedOld = $false
+        if (Test-Path $target) {
+            Move-Item -Force $target $old
+            $movedOld = $true
+        }
+        try {
+            Copy-Item -Force (Join-Path $tmp 'rebang.exe') $target
+        } catch {
+            if ($movedOld -and (Test-Path $old)) {
+                Move-Item -Force $old $target -ErrorAction SilentlyContinue
+            }
+            throw
+        }
+        Remove-Item -Force $old -ErrorAction SilentlyContinue
         Write-Host "已安装到 $target"
 
-        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        # 用户级 Path 可能尚未创建（返回 $null），强转空串避免 TrimEnd 崩溃。
+        $userPath = [string][Environment]::GetEnvironmentVariable('Path', 'User')
         if (-not (($userPath -split ';') -contains $dir)) {
             [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ';' + $dir).TrimStart(';'), 'User')
             $env:Path = "$env:Path;$dir"

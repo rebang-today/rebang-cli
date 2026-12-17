@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/rebang-today/rebang-cli/internal/config"
@@ -87,39 +88,35 @@ func Save(f File) error {
 
 // Token 返回当前生效的 Token 及来源：REBANG_TOKEN > auth.json。
 func Token() (string, Source) {
-	if t := os.Getenv(EnvToken); t != "" {
+	if t := strings.TrimSpace(os.Getenv(EnvToken)); t != "" {
 		return t, SourceEnv
 	}
 	f, err := Load()
-	if err != nil || f.Token == "" {
+	if err != nil || strings.TrimSpace(f.Token) == "" {
 		return "", SourceNone
 	}
-	return f.Token, SourceFile
+	return strings.TrimSpace(f.Token), SourceFile
 }
 
-// SetToken 保存登录得到的 Token。
+// SetToken 保存登录得到的 Token。凭证文件损坏或版本更高时直接报错，避免覆盖丢失 DeviceID。
 func SetToken(token string) error {
 	f, err := Load()
 	if err != nil {
-		f = File{}
+		return err
 	}
 	if f.DeviceID == "" {
 		f.DeviceID = newDeviceID()
 	}
-	f.Token = token
+	f.Token = strings.TrimSpace(token)
 	f.CreatedAt = time.Now().UTC()
 	return Save(f)
 }
 
-// ClearToken 删除本地 Token，保留设备 ID。
+// ClearToken 删除本地 Token，保留设备 ID。凭证文件损坏或版本更高时直接报错，不删除原文件。
 func ClearToken() error {
 	f, err := Load()
 	if err != nil {
-		p, perr := Path()
-		if perr != nil {
-			return perr
-		}
-		return os.Remove(p)
+		return err
 	}
 	if f.Token == "" {
 		return nil

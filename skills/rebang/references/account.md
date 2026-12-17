@@ -46,6 +46,6 @@ JSON：`id`、`email`、`email_bound`、`created_at`、`is_member`、`member_exp
 
 用户在网站上关注的榜单，需要登录。
 
-JSON：`nodes[]`（关注的节点：`node_id`、`name`、`subtitle`…）与 `tabs[]`（关注的 Tab：`key`、`name`、`child`）。
+JSON：`nodes[]`（关注的节点：`node_id`、`name`、`subtitle`、`type`、`scope`、`plan_id`…）与 `tabs[]`（关注的 Tab：`key`、`name`、`type`、`child`）。
 
-用户说“看看我关注的榜单”时，先取 `following`，再对其中的节点或 Tab 调用 `list`。
+用户说“看看我关注的榜单”时，先取 `following`，再对普通节点或 Tab 调用 `list`；若某项 `type` 为 `monitoring`（或 `node_id` 为 `monitoring:*`、`key` 为 `monitoring`，代表内容监控订阅），不要传给 `list`，改调 `rebang monitor hits`（单计划项带 `plan_id` 时用 `rebang monitor hits --plan <plan_id>`）。

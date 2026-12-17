@@ -457,12 +457,12 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
           <ul class="steps">
             <li><span>rebang list --tab weibo -n 20</span></li>
             <li><span>rebang list --tab zhihu -n 20</span></li>
-            <li><span>rebang summary &lt;item_key&gt;</span></li>
+            <li><span>rebang list --tab top-tech -n 20</span></li>
           </ul>
-          <p class="out">跨平台合并同一件事，挑出最热的几条，每条附 AI 总结的要点和原链接。</p>
+          <p class="out">无需登录直查各平台实时热榜，跨平台合并同一件事，挑出最热的几条并附简介与原链接。</p>
         </div>
         <div class="mode reveal">
-          <span class="ix">02 · 研究话题</span>
+          <span class="ix">02 · 研究话题<span class="tag">需登录</span></span>
           <h3>一个话题的来龙去脉</h3>
           <p class="ask">最近一周大家怎么看新能源车降价？</p>
           <ul class="steps">
@@ -470,7 +470,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
             <li><span>rebang search 降价 --days 7</span></li>
             <li><span>rebang summary &lt;item_key&gt;</span></li>
           </ul>
-          <p class="out">输出一份带来源的简报：上过哪些平台的热榜、发生了什么、各方观点和网友反应。</p>
+          <p class="out">搜索近 1~3 天热点（会员可搜近一年并读 AI 总结），输出带来源的简报；未登录时 Agent 会按需发送授权链接。</p>
         </div>
         <div class="mode reveal">
           <span class="ix">03 · 盯关键词<span class="tag">需登录</span></span>
@@ -480,7 +480,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
             <li><span>rebang monitor hits --unread</span></li>
             <li><span>rebang summary &lt;item_key&gt;</span></li>
           </ul>
-          <p class="out">按监控计划分组汇总新命中的内容。第一次用到时，Agent 会把授权链接发给你确认登录。</p>
+          <p class="out">按监控计划分组汇总新命中的内容（会员可读 AI 总结）。第一次用到需要登录的功能时，Agent 会把授权链接发给你确认。</p>
         </div>
       </div>
       <p class="soon">更多应用陆续加入：每日热点简报、监控摘要……</p>
@@ -514,7 +514,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 
       <div class="feats four">
         <div class="feat reveal"><h3>只引用真实内容</h3><p>标题、热度和链接都来自命令结果，Skill 要求 Agent 不编造。</p></div>
-        <div class="feat reveal"><h3>按需登录</h3><p>热榜、搜索、AI 总结都不用登录。用到关注、监控时，Agent 才把授权链接转给你。</p></div>
+        <div class="feat reveal"><h3>按需登录</h3><p>看热榜不用登录。用到搜索、AI 总结（会员）、关注或监控时，Agent 才把授权链接转给你。</p></div>
         <div class="feat reveal"><h3>随版本同步</h3><p><code>rebang update</code> 升级程序时，已安装的 Skill 一起更新。</p></div>
         <div class="feat reveal"><h3>不擅自升级</h3><p>有新版本时 Agent 只在回答末尾提醒你，不会自己动手。</p></div>
       </div>
@@ -625,7 +625,7 @@ rebang update --check    <span class="c"># 只检查是否有新版本</span></p
         <div class="mode reveal">
           <span class="ix">交互界面</span>
           <h3>在终端里刷热榜</h3>
-          <p>不带参数运行，按分类、榜单浏览，预览 AI 总结，支持键盘与鼠标。</p>
+          <p>不带参数运行，按分类、榜单浏览，预览条目简介，支持键盘与鼠标。</p>
 <pre class="snip"><span class="p">$</span> rebang</pre>
           <div class="keys"><kbd>↑</kbd><kbd>↓</kbd> 移动 <kbd>←</kbd><kbd>→</kbd> 来源 / 榜单 <kbd>tab</kbd> 子榜 <kbd>/</kbd> 搜索 <kbd>↵</kbd> 打开</div>
         </div>

@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/rebang-today/rebang-cli/internal/api"
 	"github.com/rebang-today/rebang-cli/internal/buildinfo"
 	"github.com/rebang-today/rebang-cli/internal/config"
 	"github.com/rebang-today/rebang-cli/internal/credentials"
@@ -109,11 +111,13 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(401, 1004, "unauthorized")
 			return
 		}
+		isVip := 0
 		end := int64(0)
 		if f.vip {
+			isVip = 1
 			end = time.Now().Add(24 * time.Hour).Unix()
 		}
-		ok(map[string]any{"id": 7, "email": "u@example.com", "email_bound": true, "vip_end_at": end})
+		ok(map[string]any{"id": 7, "email": "u@example.com", "email_bound": true, "is_vip": isVip, "vip_end_at": end})
 	case "/v1/nodes/following":
 		if !authed {
 			fail(401, 1004, "unauthorized")
@@ -695,5 +699,252 @@ func TestLoginPromptBeforePolling(t *testing.T) {
 	_, stderr, _ := h.run(true, "auth", "login", "--no-browser")
 	if strings.Contains(stderr, "login_pending") {
 		t.Fatal("终端中不应输出 JSON 行")
+	}
+}
+
+func TestFollowingMonitoringGuidance(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ok := func(data any) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 200, "msg": "success", "data": data})
+		}
+		switch r.URL.Path {
+		case "/v1/nodes/following":
+			ok(map[string]any{"nodes": []map[string]any{
+				{"node_id": "n1", "name": "知乎热榜"},
+				{"node_id": "monitoring:all", "name": "内容监控", "type": "monitoring", "scope": "all"},
+				{"node_id": "monitoring:plan:7", "name": "英伟达监控", "type": "monitoring", "scope": "plan", "plan_id": 7},
+				{"node_id": "monitoring:plan:12", "name": "苹果监控"},
+			}})
+		case "/v1/tabs/following":
+			ok(map[string]any{"tab_info": []map[string]any{
+				{"id": 1, "key": "weibo", "name": "微博"},
+				{"id": 0, "key": "monitoring", "name": "内容监控", "type": "monitoring", "scope": "all", "child": []map[string]any{
+					{"id": 0, "key": "monitoring:plan:7", "name": "英伟达", "type": "monitoring", "scope": "plan", "plan_id": 7},
+				}},
+			}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	h := newHarness(t)
+	t.Setenv("REBANG_API_BASE", srv.URL)
+	t.Setenv(credentials.EnvToken, "rb_cli_valid")
+
+	outJSON, stderr, code := h.run(false, "following")
+	if code != 0 {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	var res FollowingResult
+	decode(t, outJSON, &res)
+	if len(res.Nodes) != 4 || res.Nodes[2].Type != "monitoring" || res.Nodes[2].Scope != "plan" || res.Nodes[2].PlanID != 7 {
+		t.Fatalf("JSON 应保留新增监控元数据字段：%+v", res.Nodes)
+	}
+	if len(res.Tabs) != 2 || res.Tabs[1].Children[0].PlanID != 7 {
+		t.Fatalf("SubTab 应保留 plan_id：%+v", res.Tabs)
+	}
+
+	outMD, _, code := h.run(true, "following", "-o", "md")
+	if code != 0 {
+		t.Fatal(code)
+	}
+	for _, bad := range []string{"rebang list --node monitoring", "rebang list --tab monitoring"} {
+		if strings.Contains(outMD, bad) {
+			t.Fatalf("不应为监控虚拟关注项输出会报 400 的 list 命令：%q\n%s", bad, outMD)
+		}
+	}
+	for _, want := range []string{
+		"rebang list --node n1",
+		"rebang list --tab weibo",
+		"rebang monitor hits |",
+		"rebang monitor hits --plan 7",
+		"rebang monitor hits --plan 12",
+	} {
+		if !strings.Contains(outMD, want) {
+			t.Fatalf("following 输出缺少 %q：\n%s", want, outMD)
+		}
+	}
+}
+
+func TestAccountAndSummaryUseServerIsVip(t *testing.T) {
+	var serverIsVip int8
+	var serverVipEndAt int64
+	var insightCalls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ok := func(data any) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 200, "msg": "success", "data": data})
+		}
+		switch r.URL.Path {
+		case "/v1/user/account":
+			ok(api.Account{ID: 7, Email: "u@example.com", EmailBound: true, IsVip: serverIsVip, VipEndAt: serverVipEndAt})
+		case "/v1/item/insight":
+			insightCalls++
+			_, _ = w.Write([]byte(`{"code":200,"msg":"ok","data":{"summary_short":"总结","detail":{}}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	h := newHarness(t)
+	t.Setenv("REBANG_API_BASE", srv.URL)
+	t.Setenv(credentials.EnvToken, "rb_cli_valid")
+
+	// 本机时钟偏快（vip_end_at 已小于本机 Now），但服务端权威判定 is_vip=1：应识别为会员并放行 summary。
+	serverIsVip = 1
+	serverVipEndAt = time.Now().Add(-10 * time.Minute).Unix()
+	out, stderr, code := h.run(false, "account")
+	if code != 0 {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	var acctView AccountView
+	decode(t, out, &acctView)
+	if !acctView.IsMember {
+		t.Fatalf("is_vip=1 时应以服务端为准识别为会员：%+v", acctView)
+	}
+	if _, stderr, code := h.run(false, "summary", summaryKey); code != 0 || insightCalls != 1 {
+		t.Fatalf("is_vip=1 时 summary 应成功：code=%d calls=%d stderr=%s", code, insightCalls, stderr)
+	}
+
+	// 本机时钟偏慢（vip_end_at 大于本机 Now），但服务端权威判定 is_vip=0：应拦截且不请求 /v1/item/insight。
+	serverIsVip = 0
+	serverVipEndAt = time.Now().Add(10 * time.Minute).Unix()
+	out, _, code = h.run(false, "account")
+	decode(t, out, &acctView)
+	if code != 0 || acctView.IsMember {
+		t.Fatalf("is_vip=0 时应识别为非会员：%+v", acctView)
+	}
+	if _, _, code := h.run(false, "summary", summaryKey); code != errs.ExitMembership || insightCalls != 1 {
+		t.Fatalf("is_vip=0 时 summary 应退出码 4 且不发总结请求：code=%d calls=%d", code, insightCalls)
+	}
+}
+
+func TestSearchHasMoreOnLimitTruncation(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ok := func(data any) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 200, "msg": "success", "data": data})
+		}
+		switch r.URL.Path {
+		case "/v1/item/search/options":
+			ok(map[string]any{"timezone": "Asia/Shanghai", "tabs": []map[string]any{{"key": "weibo", "name": "微博"}}})
+		case "/v1/item/search":
+			page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+			const total = 75
+			start := (page - 1) * 50
+			end := min(start+50, total)
+			var list []map[string]any
+			for i := start; i < end; i++ {
+				list = append(list, map[string]any{
+					"item_key": fmt.Sprintf("k%02d", i), "title": fmt.Sprintf("结果%02d", i),
+					"tab_key": "weibo", "www_url": fmt.Sprintf("https://weibo.com/%d", i), "last_seen_at": 1763000000,
+				})
+			}
+			ok(map[string]any{"page": page, "size": 50, "total": total, "has_more": end < total, "list": list})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	h := newHarness(t)
+	t.Setenv("REBANG_API_BASE", srv.URL)
+	t.Setenv(credentials.EnvToken, "rb_cli_valid")
+
+	// 第 2 页返回 25 条（p.HasMore=false），--limit 60 只消费前 10 条截断：has_more 必须为 true。
+	out, stderr, code := h.run(false, "search", "大模型", "-n", "60")
+	if code != 0 {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	var res SearchResult
+	decode(t, out, &res)
+	if len(res.Items) != 60 || res.Total != 75 || !res.HasMore {
+		t.Fatalf("未消费完当页数据时 has_more 应为 true：len=%d total=%d has_more=%v", len(res.Items), res.Total, res.HasMore)
+	}
+
+	// --limit 75 恰好消费完第 2 页全部 25 条：has_more 为 false。
+	out, stderr, code = h.run(false, "search", "大模型", "-n", "75")
+	if code != 0 {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	decode(t, out, &res)
+	if len(res.Items) != 75 || res.Total != 75 || res.HasMore {
+		t.Fatalf("消费完末页全部数据时 has_more 应为 false：len=%d total=%d has_more=%v", len(res.Items), res.Total, res.HasMore)
+	}
+}
+
+func TestAuthLogoutProtectsCorruptedFileAndEnvTokenTrim(t *testing.T) {
+	h := newHarness(t)
+	// REBANG_TOKEN 带首尾空白与换行时应自动 TrimSpace 后正常鉴权。
+	t.Setenv(credentials.EnvToken, "  rb_cli_valid\n")
+	if _, stderr, code := h.run(false, "account"); code != 0 {
+		t.Fatalf("带首尾空白的 REBANG_TOKEN 应鉴权成功：code=%d %s", code, stderr)
+	}
+	t.Setenv(credentials.EnvToken, "")
+
+	// auth.json 版本过高或损坏时，auth logout 必须报错且不删除/覆盖原文件（保护 DeviceID）。
+	p, err := credentials.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(os.Getenv("REBANG_CONFIG_DIR"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"version":99,"device_id":"keep_device_id_on_logout","token":"rb_cli_valid"}`
+	if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, code := h.run(false, "auth", "logout")
+	if code != errs.ExitGeneral || !strings.Contains(stderr, "版本 99") {
+		t.Fatalf("高版本凭证文件 logout 应报错：code=%d stderr=%s", code, stderr)
+	}
+	if got, err := os.ReadFile(p); err != nil || string(got) != raw {
+		t.Fatalf("auth logout 不应改动或删除高版本 auth.json：err=%v got=%q", err, got)
+	}
+}
+
+func TestAuthLogoutTrimsFileToken(t *testing.T) {
+	h := newHarness(t)
+	h.api.token = "rb_cli_xxx"
+	p, err := credentials.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(os.Getenv("REBANG_CONFIG_DIR"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// auth.json 中的 token 含首尾空白与换行时，吊销请求必须发送去除空白后的干净 Bearer Token。
+	raw := `{"version":1,"device_id":"dev_trim_logout","token":" rb_cli_xxx\n"}`
+	if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out, stderr, code := h.run(false, "auth", "logout")
+	if code != 0 || stderr != "" {
+		t.Fatalf("带首尾空白的文件 Token 应吊销成功：code=%d stderr=%q out=%s", code, stderr, out)
+	}
+	var res struct {
+		LoggedIn bool `json:"logged_in"`
+		Revoked  bool `json:"revoked"`
+	}
+	decode(t, out, &res)
+	if res.LoggedIn || !res.Revoked {
+		t.Fatalf("logout 输出应为已退出且已吊销：out=%s", out)
+	}
+
+	var logoutReq *http.Request
+	for _, r := range h.api.requests {
+		if r.URL.Path == "/v1/cli/auth/logout" {
+			logoutReq = r
+		}
+	}
+	if logoutReq == nil {
+		t.Fatal("未向服务端发送 /v1/cli/auth/logout 吊销请求")
+	}
+	if got := logoutReq.Header.Get("Authorization"); got != "Bearer rb_cli_xxx" {
+		t.Fatalf("吊销请求 Authorization 头应已去除空白：got=%q", got)
+	}
+	if tok, _ := credentials.Token(); tok != "" {
+		t.Fatalf("logout 后本地 token 应已清除：got=%q", tok)
 	}
 }

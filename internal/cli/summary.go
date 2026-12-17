@@ -44,7 +44,7 @@ func newSummaryCmd(a *App) *cobra.Command {
 			if err != nil {
 				return api.MapError(err)
 			}
-			if acct.VipEndAt <= a.Now().Unix() {
+			if acct.IsVip != 1 {
 				return errs.Membership("命令行的 AI 总结仅对会员开放")
 			}
 			in, err := a.Client().Insight(cmd.Context(), key)

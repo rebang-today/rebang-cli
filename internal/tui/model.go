@@ -458,16 +458,24 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.data = &menuData{}
 		}
 		m.data[msg.id] = cleanMenuData(msg.data)
-		var unread tea.Cmd
-		if msg.id == followMenuID && m.hasMonitorSource(m.data[msg.id]) {
-			// 左栏“内容监控”后显示总未读数。
-			unread = m.loadMonitorUnread()
-		}
 		if mn, ok := m.curMenu(); ok && mn.ID == msg.id {
 			m.restorePos()
-			return m, tea.Batch(m.loadCurrent(), unread)
+			var load tea.Cmd
+			// 正在查看搜索结果时不因菜单异步返回而清空 searchQ。
+			if m.searchQ == "" {
+				load = m.loadCurrent()
+			}
+			var unread tea.Cmd
+			// 首个选中来源即为内容监控时 loadMonitor 已拉取未读数，跳过重复的 /unread-counts 请求。
+			if msg.id == followMenuID && m.hasMonitorSource(m.data[msg.id]) && !m.inMonitor() {
+				unread = m.loadMonitorUnread()
+			}
+			return m, tea.Batch(load, unread)
 		}
-		return m, unread
+		if msg.id == followMenuID && m.hasMonitorSource(m.data[msg.id]) {
+			return m, m.loadMonitorUnread()
+		}
+		return m, nil
 	case debounceMsg:
 		if msg.seq != m.debSeq || !m.debPending {
 			return m, nil
@@ -1026,6 +1034,12 @@ func (m *model) onKey(k tea.KeyMsg) tea.Cmd {
 		case len(m.menus) == 0:
 			m.menuErr = ""
 			cmds = append(cmds, m.loadMenus())
+		case m.searchQ != "":
+			// 在订阅菜单查看搜索结果时按 r 同样刷新搜索结果，不清空搜索词退回榜单。
+			cmds = append(cmds, m.refresh())
+			if ok && m.data[mn.ID] == nil && !m.menuLoading[mn.ID] {
+				cmds = append(cmds, m.loadMenu(mn.ID))
+			}
 		case ok && (m.data[mn.ID] == nil || (mn.ID == followMenuID && m.loggedIn && !m.expired)):
 			// 菜单未加载或加载失败时重新加载；订阅菜单同时刷新订阅列表。
 			if !m.menuLoading[mn.ID] {

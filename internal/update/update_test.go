@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -156,6 +157,63 @@ func TestReplace(t *testing.T) {
 	}
 	if ManagedBy("/opt/homebrew/Cellar/rebang/0.1.0/bin/rebang") != "homebrew" || ManagedBy(exe) != "" {
 		t.Fatal("ManagedBy")
+	}
+}
+
+func TestReplaceWindowsRetryAndRollback(t *testing.T) {
+	// 场景 1：Windows 下短暂共享冲突重试后成功。
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "rebang.exe")
+	if err := os.WriteFile(exe, []byte("OLD"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var sleeps int
+	var newAttempts int
+	err := replaceBinary(exe, []byte("NEW"), true, func(oldpath, newpath string) error {
+		if newpath == exe && oldpath != exe+".old" {
+			newAttempts++
+			if newAttempts < 3 {
+				return errors.New("sharing violation")
+			}
+		}
+		return os.Rename(oldpath, newpath)
+	}, func(time.Duration) { sleeps++ })
+	if err != nil {
+		t.Fatalf("重试后应成功：%v", err)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "NEW" || newAttempts != 3 || sleeps != 2 {
+		t.Fatalf("got=%q attempts=%d sleeps=%d", b, newAttempts, sleeps)
+	}
+	if _, err := os.Stat(exe + ".old"); err != nil {
+		t.Fatalf("Windows 成功替换后应留下 .old 待下次启动清理：%v", err)
+	}
+	CleanupOld(exe)
+	if _, err := os.Stat(exe + ".old"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("CleanupOld 应删除 .old：%v", err)
+	}
+	CleanupOld(exe) // 重复调用静默无错
+
+	// 场景 2：Windows 下持续重命名失败必须回滚 .old 并清理临时文件，保护原二进制不丢失。
+	if err := os.WriteFile(exe, []byte("OLD_KEEP"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	failAttempts := 0
+	err = replaceBinary(exe, []byte("BROKEN"), true, func(oldpath, newpath string) error {
+		if newpath == exe && oldpath != exe+".old" {
+			failAttempts++
+			return errors.New("access denied")
+		}
+		return os.Rename(oldpath, newpath)
+	}, func(time.Duration) {})
+	if err == nil || failAttempts != 4 {
+		t.Fatalf("expected failure after 4 attempts, got err=%v attempts=%d", err, failAttempts)
+	}
+	if b, rerr := os.ReadFile(exe); rerr != nil || string(b) != "OLD_KEEP" {
+		t.Fatalf("原程序应被完整回滚恢复：err=%v content=%q", rerr, b)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "rebang.exe" {
+		t.Fatalf("不应残留 .old 或临时文件：%v", entries)
 	}
 }
 

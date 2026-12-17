@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/rebang-today/rebang-cli/internal/api"
+	"github.com/rebang-today/rebang-cli/internal/cli"
 	"github.com/rebang-today/rebang-cli/internal/errs"
 )
 
@@ -322,5 +323,42 @@ func TestMonitorSmallSizes(t *testing.T) {
 			}
 			key(t, m, "j", "u", "tab", "G")
 		}
+	}
+}
+
+func TestMonitorNoDuplicateUnread(t *testing.T) {
+	// 1. 首次进入“0 订阅”且首个来源即为“内容监控”时，只请求一次 /unread-counts。
+	f := monitorFake()
+	_ = startMonitor(t, f, Options{LoggedIn: true})
+	if f.monUnreadN != 1 {
+		t.Fatalf("首个来源即为内容监控时不应重复请求未读数：got %d, want 1", f.monUnreadN)
+	}
+
+	// 2. 若首个来源不是“内容监控”（如微博在前），进入“0 订阅”仍单独请求一次未读数供左栏徽标展示。
+	fOther := monitorFake()
+	fOther.follow = []api.Tab{fOther.follow[1], fOther.follow[0]}
+	mOther := start(t, fOther, Options{LoggedIn: true, Now: fixedNow})
+	key(t, mOther, "0")
+	if fOther.monUnreadN != 1 || !strings.Contains(plainView(mOther), "内容监控 12") {
+		t.Fatalf("停在其他订阅来源时左栏应加载一次监控未读数：calls=%d\n%s", fOther.monUnreadN, plainView(mOther))
+	}
+}
+
+func TestFollowMenuRefreshPreservesSearch(t *testing.T) {
+	f := monitorFake()
+	f.search = []cli.SearchResultItem{{Title: "搜索命中A", URL: "https://example.com/s1", Source: "weibo", SourceName: "微博", ItemKey: "ks1"}}
+	m := startMonitor(t, f, Options{LoggedIn: true})
+
+	key(t, m, "/")
+	m.input.SetValue("新能源")
+	key(t, m, "enter")
+	if m.searchQ != "新能源" || !strings.Contains(plainView(m), "搜索“新能源”") {
+		t.Fatalf("应在订阅菜单下显示搜索结果：searchQ=%q\n%s", m.searchQ, plainView(m))
+	}
+
+	f.search = []cli.SearchResultItem{{Title: "搜索命中B", URL: "https://example.com/s2", Source: "weibo", SourceName: "微博", ItemKey: "ks2"}}
+	key(t, m, "r")
+	if m.searchQ != "新能源" || !strings.Contains(plainView(m), "搜索“新能源”") || !strings.Contains(plainView(m), "搜索命中B") {
+		t.Fatalf("在“0 订阅”查看搜索结果时按 r 应刷新当前搜索而非退回监控列表：searchQ=%q\n%s", m.searchQ, plainView(m))
 	}
 }

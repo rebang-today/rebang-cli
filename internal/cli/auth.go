@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -103,9 +104,14 @@ func newLogoutCmd(a *App) *cobra.Command {
 		Short: "退出登录",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			f, _ := credentials.Load()
+			// 凭证文件损坏或版本更高时直接报错，不误判为未登录或删除原文件以保护 DeviceID。
+			f, err := credentials.Load()
+			if err != nil {
+				return errs.New(errs.ExitGeneral, errs.CodeGeneral, "读取本地凭证失败: "+err.Error(), "")
+			}
 			_, src := credentials.Token()
-			if f.Token == "" {
+			fileTok := strings.TrimSpace(f.Token)
+			if fileTok == "" {
 				if src == credentials.SourceEnv {
 					return errs.New(errs.ExitGeneral, errs.CodeGeneral, "当前凭证来自环境变量 "+credentials.EnvToken+"，无法通过 logout 清除", "取消设置该环境变量即可")
 				}
@@ -114,7 +120,8 @@ func newLogoutCmd(a *App) *cobra.Command {
 			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
 			defer cancel()
 			revoked := true
-			if err := api.New(a.APIBase(), f.Token, a.Invocation()).Logout(ctx); err != nil {
+			// 与鉴权读取保持一致，使用去除首尾空白后的 fileTok 吊销服务端会话。
+			if err := api.New(a.APIBase(), fileTok, a.Invocation()).Logout(ctx); err != nil {
 				mapped := errs.From(api.MapError(err))
 				// Token 已失效时视同吊销成功；其他失败只提示，本地凭证照常删除。
 				if mapped.Exit != errs.ExitAuth {
@@ -205,7 +212,7 @@ func statusResult(st AuthStatus) output.Result {
 	}
 }
 
-// AccountView 是 account 命令的 JSON 输出。会员判断以服务端返回的到期时间为准（D-14）。
+// AccountView 是 account 命令的 JSON 输出。会员判断以服务端返回的 is_vip 为准（D-14）。
 type AccountView struct {
 	ID              int64  `json:"id"`
 	Email           string `json:"email"`
@@ -229,13 +236,13 @@ func (v AccountView) memberText() string {
 	return "非会员"
 }
 
-func toAccountView(acct *api.Account, now time.Time, web string) AccountView {
+func toAccountView(acct *api.Account, _ time.Time, web string) AccountView {
 	return AccountView{
 		ID:              acct.ID,
 		Email:           acct.Email,
 		EmailBound:      acct.EmailBound,
 		CreatedAt:       formatUnix(acct.CreatedAt),
-		IsMember:        acct.VipEndAt > now.Unix(),
+		IsMember:        acct.IsVip == 1,
 		MemberExpiresAt: formatUnix(acct.VipEndAt),
 		ManageURL:       web + "/pricing",
 	}
