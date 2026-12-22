@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 // Menu 菜单。
@@ -22,19 +24,14 @@ type Tab struct {
 	Key      string   `json:"key"`
 	Name     string   `json:"name"`
 	Type     string   `json:"type,omitempty"`
-	Scope    string   `json:"scope,omitempty"`
-	PlanID   int64    `json:"plan_id,omitempty"`
 	Children []SubTab `json:"child"`
 }
 
 // SubTab 二级 Tab。
 type SubTab struct {
-	ID     int64  `json:"id"`
-	Key    string `json:"key"`
-	Name   string `json:"name"`
-	Type   string `json:"type,omitempty"`
-	Scope  string `json:"scope,omitempty"`
-	PlanID int64  `json:"plan_id,omitempty"`
+	ID   int64  `json:"id"`
+	Key  string `json:"key"`
+	Name string `json:"name"`
 }
 
 // Node 榜单节点。
@@ -45,8 +42,6 @@ type Node struct {
 	Desc          string `json:"desc"`
 	SourceWebsite string `json:"source_website"`
 	Type          string `json:"type,omitempty"`
-	Scope         string `json:"scope,omitempty"`
-	PlanID        int64  `json:"plan_id,omitempty"`
 }
 
 // Menus GET /v1/menus。
@@ -85,22 +80,28 @@ func (c *Client) MenuNodes(ctx context.Context, menuID int64) ([]Node, error) {
 	return out.Nodes, err
 }
 
-// FollowingNodes GET /v1/nodes/following（需登录）。
+// isMonitoring 判断关注项是否为网站的内容监控订阅。它不是榜单，也不在 CLI 的范围内（D-27），
+// 传给榜单接口会报参数错误，因此从关注列表中去掉。
+func isMonitoring(typ, key string) bool {
+	return typ == "monitoring" || key == "monitoring" || strings.HasPrefix(key, "monitoring:")
+}
+
+// FollowingNodes GET /v1/nodes/following（需登录），不含内容监控。
 func (c *Client) FollowingNodes(ctx context.Context) ([]Node, error) {
 	var out struct {
 		Nodes []Node `json:"nodes"`
 	}
 	err := c.do(ctx, http.MethodGet, "/nodes/following", nil, nil, &out)
-	return out.Nodes, err
+	return slices.DeleteFunc(out.Nodes, func(n Node) bool { return isMonitoring(n.Type, n.NodeID) }), err
 }
 
-// FollowingTabs GET /v1/tabs/following（需登录）。
+// FollowingTabs GET /v1/tabs/following（需登录），不含内容监控。
 func (c *Client) FollowingTabs(ctx context.Context) ([]Tab, error) {
 	var out struct {
 		TabInfo []Tab `json:"tab_info"`
 	}
 	err := c.do(ctx, http.MethodGet, "/tabs/following", nil, nil, &out)
-	return out.TabInfo, err
+	return slices.DeleteFunc(out.TabInfo, func(t Tab) bool { return isMonitoring(t.Type, t.Key) }), err
 }
 
 // ListQuery 榜单查询条件：NodeID 或 Tab（+SubTab）二选一。
@@ -113,6 +114,10 @@ type ListQuery struct {
 	Snapshot string
 	// Exclude 是综合热榜要排除的来源 Tab KEY（服务端 exclude_tab_keys，需登录）。
 	Exclude []string
+	// Date（YYYY-MM-DD）与 Hour 表示查看历史榜单：北京时间该整点展示的内容，需登录。
+	// 只在第一页有效，翻页由 Snapshot 决定；Date 为空表示实时榜单。
+	Date string
+	Hour int
 }
 
 // Item 榜单条目的公共字段。不同布局的其余字段保留在 Extra 中。
@@ -137,12 +142,17 @@ type ContentAccess struct {
 
 // ListPage 一页榜单。
 type ListPage struct {
-	SnapshotID      string         `json:"snapshot_id"`
-	NextRefreshTime int64          `json:"next_refresh_time"`
-	IsRanking       bool           `json:"is_ranking"`
-	List            []Item         `json:"list"`
-	HasMore         bool           `json:"has_more"`
-	ContentAccess   *ContentAccess `json:"content_access,omitempty"`
+	SnapshotID      string `json:"snapshot_id"`
+	NextRefreshTime int64  `json:"next_refresh_time"`
+	// RefreshTime 是这份内容首次出现的时间，CheckedTime 是最后一次确认仍是这份内容的时间，只在第一页返回。
+	RefreshTime int64 `json:"refresh_time"`
+	CheckedTime int64 `json:"checked_time"`
+	// HasHistory 表示该榜单支持历史，只在第一页返回。
+	HasHistory    bool           `json:"has_history"`
+	IsRanking     bool           `json:"is_ranking"`
+	List          []Item         `json:"list"`
+	HasMore       bool           `json:"has_more"`
+	ContentAccess *ContentAccess `json:"content_access,omitempty"`
 }
 
 // LatestList GET /v1/latest_list。
@@ -170,8 +180,37 @@ func (c *Client) LatestList(ctx context.Context, q ListQuery) (*ListPage, error)
 	for _, k := range q.Exclude {
 		v.Add("exclude_tab_keys", k)
 	}
+	if q.Date != "" && q.Page == 1 {
+		v.Set("date", q.Date)
+		v.Set("hour", strconv.Itoa(q.Hour))
+	}
 	var out ListPage
 	err := c.do(ctx, http.MethodGet, "/latest_list", v, nil, &out)
+	return &out, err
+}
+
+// HistoryAccess 是榜单对当前用户的历史回看范围。
+type HistoryAccess struct {
+	Today string `json:"today"`
+	// Earliest 是最早可查的整点，还没有历史数据时为 nil。
+	Earliest *struct {
+		Date string `json:"date"`
+		Hour int    `json:"hour"`
+	} `json:"earliest"`
+	// LockedBefore 早于该日期的历史需要会员，为空表示不受限。
+	LockedBefore string `json:"locked_before"`
+}
+
+// HistoryAccess GET /v1/latest_list/history/access（需登录）。
+func (c *Client) HistoryAccess(ctx context.Context, node, tab, subTab string) (*HistoryAccess, error) {
+	v := url.Values{}
+	for k, s := range map[string]string{"node_id": node, "tab": tab, "sub_tab": subTab} {
+		if s != "" {
+			v.Set(k, s)
+		}
+	}
+	var out HistoryAccess
+	err := c.do(ctx, http.MethodGet, "/latest_list/history/access", v, nil, &out)
 	return &out, err
 }
 

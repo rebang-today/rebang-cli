@@ -107,7 +107,7 @@ func (m *model) wide() bool { return m.width >= wideMinWidth }
 func (m *model) leftWidth() int {
 	w := 0
 	for _, s := range m.curSources() {
-		if x := runewidth.StringWidth(m.sourceLabel(s)); x > w {
+		if x := runewidth.StringWidth(s.label); x > w {
 			w = x
 		}
 	}
@@ -119,15 +119,6 @@ func (m *model) leftWidth() int {
 		w = 18
 	}
 	return w
-}
-
-func (m *model) sourceLabel(s source) string {
-	if s.monitoring() {
-		if n := m.monitorUnreadAll(); n > 0 {
-			return s.label + " " + itoa(n)
-		}
-	}
-	return s.label
 }
 
 // rightX 是右栏第一列的横坐标。
@@ -230,7 +221,7 @@ func strip(labels []string, cur, start, x0, avail int) (segs []seg, left, right 
 		room--
 	}
 	if ws[lo] > room {
-		// 单项本身超过可用宽度（含滚轮平移到超长子榜单/监控计划名）：只显示截断后的这一项，避免整行溢出软换行。
+		// 单项本身超过可用宽度（含滚轮平移到超长子榜单名）：只显示截断后的这一项，避免整行溢出软换行。
 		hi = lo
 		right = hi < len(labels)-1
 		room = avail
@@ -409,7 +400,7 @@ func (m *model) sourceLines(w, h int) []string {
 	out := make([]string, 0, max(h, 0))
 	for i := m.srcOff; i < len(srcs) && len(out) < h; i++ {
 		s := srcs[i]
-		label := runewidth.Truncate(m.sourceLabel(s), w-3, "…")
+		label := runewidth.Truncate(s.label, w-3, "…")
 		gap := spaces(w - 2 - runewidth.StringWidth(label))
 		sel := i == m.srcCur
 		var text string
@@ -447,9 +438,6 @@ func (m *model) titleRow(w int) string {
 	default:
 		if s := m.curSource(); s.kind != srcNone {
 			title = s.label
-			if s.monitoring() && m.mon.unreadOnly {
-				title += " · 只看未读"
-			}
 		} else if mn, ok := m.curMenu(); ok && mn.ID == followMenuID {
 			title = mn.Name
 		}
@@ -457,9 +445,6 @@ func (m *model) titleRow(w int) string {
 	count := ""
 	if n := len(m.items); n > 0 && !m.loading {
 		count = itoa(int64(n)) + " 条"
-		if m.inMonitor() && m.mon.hasMore {
-			count = itoa(int64(n)) + "+ 条"
-		}
 	}
 	cw := runewidth.StringWidth(count)
 	room := w - 2 - cw - 2
@@ -484,9 +469,6 @@ func (m *model) stripSegs(x0, w int) ([]seg, bool, bool) {
 	labels := make([]string, len(subs))
 	for i, s := range subs {
 		labels[i] = s.label
-		if s.note != "" {
-			labels[i] += " " + s.note
-		}
 	}
 	return strip(labels, m.subIdx, m.subWin.start(m.subIdx, m.target.key()), x0+1, w-2)
 }
@@ -512,17 +494,6 @@ func (m *model) stripRow(w int) string {
 		st := styleDim
 		if s.idx == clampIdx(m.subIdx, len(subs)) {
 			st = styleTabOn
-		}
-		// 附注（如“已暂停”）始终灰色显示。
-		note := ""
-		if s.idx < len(subs) {
-			note = subs[s.idx].note
-		}
-		if i := strings.LastIndex(s.text, " "+note+" "); note != "" && i >= 0 {
-			b.WriteString(st.Render(s.text[:i+1]))
-			b.WriteString(st.Foreground(colorDim).Bold(false).Render(note))
-			b.WriteString(st.Render(s.text[i+1+len(note):]))
-			continue
 		}
 		b.WriteString(st.Render(s.text))
 	}
@@ -607,9 +578,6 @@ func centered(lines []string, w, h int) []string {
 func (m *model) listLines(w, h int) []string {
 	if len(m.items) == 0 {
 		return centered(m.emptyState(w), w, h)
-	}
-	if m.inMonitor() {
-		return m.monitorLines(w, h)
 	}
 	out := make([]string, 0, max(h, 0))
 	focused := m.focus == focusList
@@ -747,9 +715,6 @@ func (m *model) hints() []hint {
 			hs = append(hs, hint{"tab", "子榜", prioMid})
 		}
 		hs = append(hs, hint{"↵", "打开", prioLow})
-		if m.inMonitor() {
-			hs = append(hs, m.unreadHint())
-		}
 		if m.searchQ != "" {
 			hs = append(hs, hint{"esc", "返回榜单", prioMid})
 		}
@@ -938,7 +903,7 @@ var helpKeys = []struct {
 	keys  []helpKey
 }{
 	{"浏览", []helpKey{{"↑ ↓  j k", "在当前栏上下移动；左栏移动时榜单跟着切换"}, {"←  h", "去左栏选来源（单栏时打开来源列表）"}, {"→  l", "回到榜单（左栏回车同样）"}, {"tab  ⇧tab", "切换子榜单，到头后回到另一端"}, {"0-9  [ ]", "切换分类，0 为订阅"}, {"g G  PgUp PgDn", "开头、结尾、翻页"}}},
-	{"操作", []helpKey{{"回车", "榜单中在浏览器打开"}, {"空格", "预览向下翻一屏，到底后回到开头"}, {"p", "宽屏开关预览区；单栏切换整栏预览"}, {"u", "内容监控中切换全部、只看未读"}, {"esc", "退出搜索、帮助、搜索结果与整栏预览"}, {"/  y  r", "搜索、复制链接、刷新"}, {"?  q", "帮助、退出"}}},
+	{"操作", []helpKey{{"回车", "榜单中在浏览器打开"}, {"空格", "预览向下翻一屏，到底后回到开头"}, {"p", "宽屏开关预览区；单栏切换整栏预览"}, {"esc", "退出搜索、帮助、搜索结果与整栏预览"}, {"/  y  r", "搜索、复制链接、刷新"}, {"?  q", "帮助、退出"}}},
 }
 
 func (m *model) helpBody(w, h int) []string {
@@ -1051,12 +1016,4 @@ func fill(lines []string, w, h int) []string {
 		}
 	}
 	return lines
-}
-
-// unreadHint 是内容监控中切换“全部 / 只看未读”的提示。
-func (m *model) unreadHint() hint {
-	if m.mon.unreadOnly {
-		return hint{"u", "看全部", prioMid}
-	}
-	return hint{"u", "只看未读", prioMid}
 }

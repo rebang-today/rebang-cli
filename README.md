@@ -47,7 +47,7 @@ brew install rebang-today/tap/rebang
 curl -fsSL https://cli.rebang.today/install.sh | sh -s -- --with-skill   # 或 --no-skill
 ```
 
-安装后不需要登录即可看热榜；搜索、AI 总结、我的关注、内容监控等功能需要时再运行 `rebang auth login`。
+安装后不需要登录即可看热榜；搜索、历史榜单、AI 总结、我的关注等功能需要时再运行 `rebang auth login`。
 
 也可以从 [GitHub Releases](https://github.com/rebang-today/rebang-cli/releases) 手动下载，或从源码安装（需要 Go 1.26+）：
 
@@ -69,11 +69,11 @@ xattr -d com.apple.quarantine ./rebang
 
 ```bash
 rebang                      # 进入交互界面
-rebang auth login           # 可选：登录后可用搜索、AI 总结、我的关注、内容监控等（SSH 等无桌面环境加 --no-browser）
+rebang auth login           # 可选：登录后可用搜索、历史榜单、AI 总结、我的关注等（SSH 等无桌面环境加 --no-browser）
 rebang list --tab zhihu     # 知乎热榜（无需登录）
+rebang list --tab weibo --date 2026-12-20 --hour 9   # 那天 9 点的微博热搜（需登录）
 rebang search 大模型        # 搜索（需登录）
 rebang summary <item_key>   # 条目的 AI 总结（需登录，仅会员；item_key 来自 list -o json）
-rebang monitor hits --unread # 内容监控中未读的命中内容（需登录）
 rebang skill install        # 把 Skill 装进本机的 Agent
 ```
 
@@ -93,14 +93,13 @@ rebang skill install        # 把 Skill 装进本机的 Agent
 | `p` | 宽屏时打开或关闭预览；单栏时切换整栏预览（`p` 或 `Esc` 返回） |
 | `y` | 复制链接 |
 | `r` | 刷新 |
-| `u` | 内容监控中切换全部、只看未读 |
 | `g` `G` / `PgUp` `PgDn` | 开头、结尾、翻页 |
 | `?` | 帮助 |
 | `q` | 退出 |
 
-顶部是分类栏，最前面的“订阅”列出登录用户订阅的榜单（其中的“内容监控”显示命中内容：回车打开原文并标为已读，`u` 只看未读；监控计划在网站上管理）；左栏是当前分类的榜单，右栏上方是子榜单条（只有一个子榜单时不显示）。标题等外部文本中的不可见字符会被去掉，`-o json` 保留原文。窗口较窄时底部先缩短账号状态，再按重要性省略快捷键提示（`←` 来源、`→` 进入榜单最后才省略，`?` 帮助与 `q` 退出始终保留）。支持鼠标：点击分类、榜单、子榜单切换，点击条目选中、双击打开，滚轮滚动指针所在的区域（榜单、预览、菜单栏、子榜单条）而不改变选中项，支持的终端（kitty、Ghostty、foot 等）中悬停可点击元素时指针变为小手。窗口较窄（56 列以下）时切换为单栏，默认显示榜单，按 `←` 打开来源列表（`↑` `↓` 即切换，`→` 或回车回到榜单）；最小尺寸 40×10，更小时提示放大窗口；主题跟随终端深浅色，配色以网站蓝为主（深色终端用更柔和的蓝），前 3 名序号为橙色。上次浏览的位置保存在配置目录的 `tui-state.json`，下次启动自动恢复。
+顶部是分类栏，最前面的“订阅”列出登录用户订阅的榜单；左栏是当前分类的榜单，右栏上方是子榜单条（只有一个子榜单时不显示）。标题等外部文本中的不可见字符会被去掉，`-o json` 保留原文。窗口较窄时底部先缩短账号状态，再按重要性省略快捷键提示（`←` 来源、`→` 进入榜单最后才省略，`?` 帮助与 `q` 退出始终保留）。支持鼠标：点击分类、榜单、子榜单切换，点击条目选中、双击打开，滚轮滚动指针所在的区域（榜单、预览、菜单栏、子榜单条）而不改变选中项，支持的终端（kitty、Ghostty、foot 等）中悬停可点击元素时指针变为小手。窗口较窄（56 列以下）时切换为单栏，默认显示榜单，按 `←` 打开来源列表（`↑` `↓` 即切换，`→` 或回车回到榜单）；最小尺寸 40×10，更小时提示放大窗口；主题跟随终端深浅色，配色以网站蓝为主（深色终端用更柔和的蓝），前 3 名序号为橙色。上次浏览的位置保存在配置目录的 `tui-state.json`，下次启动自动恢复。
 
-预览区显示选中条目的来源、时间、热度（内容监控中还有命中的计划与关键词）和简介，内容较长时最后一行显示“↓ 更多”，按空格翻页。双栏时预览在榜单下方（窗口至少 24 行才显示），单栏时按 `p` 切换整栏预览；`p` 开关会被记住。榜单按配置的间隔自动刷新（默认 5 分钟）。
+预览区显示选中条目的来源、时间、热度和简介，内容较长时最后一行显示“↓ 更多”，按空格翻页。双栏时预览在榜单下方（窗口至少 24 行才显示），单栏时按 `p` 切换整栏预览；`p` 开关会被记住。榜单按配置的间隔自动刷新（默认 5 分钟）。
 
 ## 命令
 
@@ -110,11 +109,11 @@ rebang skill install        # 把 Skill 装进本机的 Agent
 | `tabs --menu <id\|key\|名称>` / `tabs --all` | 菜单下的 Tab 与二级 Tab；`--all` 列出全部菜单的 Tab |
 | `nodes --menu <…>` / `nodes --tab <key>` | 节点（榜单）列表 |
 | `list --node <id>` / `list --tab <key> [--sub-tab <key>]` | 榜单，`-n` 指定条数（默认 30）；综合热榜可用 `--exclude <key>` 排除来源（需登录） |
+| `list … --date <YYYY-MM-DD> [--hour <0~23>]` | 历史榜单：北京时间该整点展示的内容（需登录）；省略 `--hour` 时今天取最近整点，过去的日期取 23 点 |
 | `search <关键词> [--days N] [--source key \| --exclude key] [--sort latest] [-n N]` | 搜索（需登录），非会员可搜近 1~3 天，可筛选来源、按时间排序 |
 | `summary <item_key>` | 条目的 AI 总结（需登录，仅会员）；item_key 来自 `list`、`search` 的 JSON |
 | `following` | 我的关注（需登录） |
-| `monitor plans` / `monitor hits [--plan <ID>] [--unread] [-n N]` | 内容监控的计划与命中内容（需登录，只读） |
-| `open <链接或序号> [--node/--tab …] [--exclude key] [--print] [--mobile]` | 用浏览器打开 |
+| `open <链接或序号> [--node/--tab …] [--exclude key] [--date … --hour …] [--print] [--mobile]` | 用浏览器打开 |
 | `auth login \| logout \| status` | 登录、退出、查看状态 |
 | `account` | 账号与会员状态 |
 | `skill install \| uninstall \| status` | 管理 Agent Skill |
@@ -140,11 +139,12 @@ rebang summary "$key"           # 可读文本
 rebang summary "$key" -o json   # {"summary_short": "...", "detail": {...}}
 ```
 
-定时拉取内容监控的新命中（只读，不会标为已读），例如交给 Agent 每小时汇总一次：
+回看某个榜单在一天里的变化。支持历史的榜单，`list` 的 JSON 中 `has_history` 为 true；超出可查范围时，错误信息会说明最早能查到什么时候：
 
 ```bash
-rebang monitor plans -o json                       # 计划、关键词、状态与未读数
-rebang monitor hits --unread -n 50 -o json | jq -r '.items[] | "\(.title) \(.url)"'
+for h in 8 12 18 22; do
+  rebang list --tab weibo --date 2026-12-20 --hour $h -n 10 -o json | jq -r '"\(.hour) 点：\(.items[0].title)"'
+done
 ```
 
 ### 错误与退出码
@@ -167,7 +167,7 @@ rebang monitor hits --unread -n 50 -o json | jq -r '.items[] | "\(.title) \(.url
 
 ## 登录与会员
 
-登录是可选的：看热榜不需要登录；搜索、AI 总结、我的关注、内容监控与综合热榜的来源筛选需要登录，用到时再登录。
+登录是可选的：看热榜不需要登录；搜索、历史榜单、AI 总结、我的关注与综合热榜的来源筛选需要登录，用到时再登录。
 
 `rebang auth login` 使用浏览器设备授权：终端显示授权码并打开浏览器，在网站登录并确认后即完成，网站支持的所有登录方式都可以使用。凭证保存在配置目录的 `auth.json`（权限 0600），不使用系统钥匙串。
 
@@ -190,7 +190,7 @@ Skill 分两层（源文件在 [skills/](skills/)）：
 | `rebang` | 命令行手册：每个命令能做什么、参数、JSON 字段、退出码、按需登录。Agent 按需读取 |
 | `rebang-research` | 应用：研究一个话题最近的热度与讨论，输出带原链接的简报 |
 
-后续会增加更多应用（如每日热点简报、内容监控汇总），都基于同一份手册。
+后续会增加更多应用（如每日热点简报），都基于同一份手册。
 
 最简单的方式是把上面那句话发给 Agent，它会读取[安装指南](site/install.md)完成安装与验证。也可以自己安装：
 

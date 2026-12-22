@@ -17,12 +17,6 @@ type Source interface {
 	List(ctx context.Context, t listTarget, limit int) (*cli.ListResult, error)
 	Search(ctx context.Context, q string, limit int) (*cli.SearchResult, error)
 	Account(ctx context.Context) (*cli.AccountView, error)
-	// 内容监控（需登录，D-27）。
-	MonitorPlans(ctx context.Context) ([]api.MonitorPlan, error)
-	MonitorUnread(ctx context.Context) (*api.MonitorUnread, error)
-	MonitorHits(ctx context.Context, q api.MonitorHitsQuery) (*api.MonitorHits, error)
-	// MonitorRead 把一条命中内容标为已读，返回最新的未读数。
-	MonitorRead(ctx context.Context, key string) (*api.MonitorUnread, error)
 	// CheckUpdate 返回可用的新版本，没有时返回 nil。
 	CheckUpdate(ctx context.Context) (*update.Manifest, error)
 	// Install 安装新版本。
@@ -68,7 +62,7 @@ func (s *apiSource) MenuData(ctx context.Context, menuID int64) (*menuData, erro
 }
 
 func (s *apiSource) List(ctx context.Context, t listTarget, limit int) (*cli.ListResult, error) {
-	return cli.FetchList(ctx, s.client, t.node, t.tab, t.subTab, nil, limit)
+	return cli.FetchList(ctx, s.client, cli.ListRequest{Node: t.node, Tab: t.tab, SubTab: t.subTab, Limit: limit})
 }
 
 func (s *apiSource) Search(ctx context.Context, q string, limit int) (*cli.SearchResult, error) {
@@ -85,26 +79,6 @@ func (s *apiSource) Account(ctx context.Context) (*cli.AccountView, error) {
 	}
 	v := cli.ToAccountView(acct, s.now(), s.web)
 	return &v, nil
-}
-
-func (s *apiSource) MonitorPlans(ctx context.Context) ([]api.MonitorPlan, error) {
-	p, err := s.client.MonitorPlans(ctx)
-	return p, api.MapError(err)
-}
-
-func (s *apiSource) MonitorUnread(ctx context.Context) (*api.MonitorUnread, error) {
-	u, err := s.client.MonitorUnreadCounts(ctx)
-	return u, api.MapError(err)
-}
-
-func (s *apiSource) MonitorHits(ctx context.Context, q api.MonitorHitsQuery) (*api.MonitorHits, error) {
-	h, err := s.client.MonitorHitsPage(ctx, q)
-	return h, api.MapError(err)
-}
-
-func (s *apiSource) MonitorRead(ctx context.Context, key string) (*api.MonitorUnread, error) {
-	u, err := s.client.MonitorMarkRead(ctx, key)
-	return u, api.MapError(err)
 }
 
 func (s *apiSource) CheckUpdate(ctx context.Context) (*update.Manifest, error) {

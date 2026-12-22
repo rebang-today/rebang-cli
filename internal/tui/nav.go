@@ -33,14 +33,11 @@ type source struct {
 	node  api.Node
 }
 
-// subTab 是右栏顶部子榜单条的一项。note 是标签后灰色的附注（如监控计划“已暂停”）。
-type subTab struct{ key, label, note string }
+// subTab 是右栏顶部子榜单条的一项。
+type subTab struct{ key, label string }
 
 // followMenuID 是“订阅”菜单的编号。它不是服务端的菜单，数据来自用户订阅的 Tab。
 const followMenuID int64 = -1
-
-// monitoringTabKey 是订阅中“内容监控”Tab 的 key，它的列表来自 /v1/monitoring 接口（D-27）。
-const monitoringTabKey = "monitoring"
 
 const followMenuName = "订阅"
 
@@ -186,9 +183,4 @@ func maxWindowLo(ws []int, avail int) int {
 		}
 	}
 	return max(n-1, 0)
-}
-
-// monitoring 报告该来源是内容监控，列表来自 /v1/monitoring 接口而不是榜单接口。
-func (s source) monitoring() bool {
-	return s.kind == srcTab && (s.tab.Key == monitoringTabKey || s.tab.Type == monitoringTabKey)
 }

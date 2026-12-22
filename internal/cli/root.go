@@ -28,11 +28,11 @@ func NewRootCmd(a *App) *cobra.Command {
 4 需要会员，5 被限流，6 网络错误，7 需要升级，
 8 条目暂无 AI 总结（summary）。
 
-热榜不需要登录；搜索、AI 总结、我的关注、内容监控等功能需要时再登录。
+热榜不需要登录；搜索、AI 总结、我的关注、历史榜单等功能需要时再登录。
 JSON 输出时，有新版本或已安装的 Agent Skill 版本不一致会在结果中附带 _notice 字段，
 设置 REBANG_NO_NOTICE=1 可关闭。`,
 		Example: `  rebang                         进入交互界面
-  rebang auth login              可选：登录后使用搜索、AI 总结、关注与内容监控
+  rebang auth login              可选：登录后使用搜索、历史榜单、AI 总结与关注
   rebang menus                   查看菜单
   rebang list --tab weibo        查看微博热搜
   rebang search 大模型           搜索热榜条目
@@ -74,7 +74,7 @@ JSON 输出时，有新版本或已安装的 Agent Skill 版本不一致会在�
 			root.AddCommand(c)
 		}
 	}
-	add("query", newMenusCmd(a), newTabsCmd(a), newNodesCmd(a), newListCmd(a), newSearchCmd(a), newSummaryCmd(a), newFollowingCmd(a), newMonitorCmd(a), newOpenCmd(a))
+	add("query", newMenusCmd(a), newTabsCmd(a), newNodesCmd(a), newListCmd(a), newSearchCmd(a), newSummaryCmd(a), newFollowingCmd(a), newOpenCmd(a))
 	add("account", newAuthCmd(a), newAccountCmd(a))
 	add("tool", newSkillCmd(a), newUpdateCmd(a), newDoctorCmd(a), newVersionCmd(a))
 	localizeHelp(root)

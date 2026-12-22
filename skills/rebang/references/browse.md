@@ -49,13 +49,14 @@ JSON：`--menu` 时为 `nodes[]`（`node_id`、`name`、`subtitle`、`desc`、`s
 
 ## rebang list
 
-查看一个榜单的实时内容。
+查看一个榜单的实时内容，或过去某个整点的内容。
 
 ```bash
 rebang list --tab weibo -n 20 -o json
 rebang list --tab github --sub-tab daily -n 10 -o json
 rebang list --node <NODE_ID> -o json
 rebang list --tab top --exclude douyin,bilibili -o json   # 综合热榜排除来源（需登录）
+rebang list --tab weibo --date 2026-12-20 --hour 9 -o json   # 历史榜单（需登录）
 ```
 
 | 参数 | 说明 |
@@ -64,6 +65,8 @@ rebang list --tab top --exclude douyin,bilibili -o json   # 综合热榜排除�
 | `--sub-tab <KEY>` | 二级 Tab，配合 `--tab`；不指定时使用默认分榜 |
 | `--node <NODE_ID>` | 节点，与 `--tab` 二选一 |
 | `--exclude <KEY>` | 只用于综合热榜（`--tab top` 或 `top-*`）：排除这些来源后重新排名，可重复或用逗号分隔；需要登录，未登录退出码 3 |
+| `--date <YYYY-MM-DD>` | 历史榜单的日期（北京时间），见下文；需要登录，不能与 `--exclude` 同用 |
+| `--hour <0~23>` | 历史榜单的整点（北京时间）。省略时今天取最近的整点，过去的日期取 23 点；只给 `--hour` 表示今天 |
 | `-n, --limit <N>` | 最多返回条数，1~500，默认 30 |
 
 JSON：
@@ -71,7 +74,19 @@ JSON：
 - `items[]`：`rank`、`title`、`url`、`mobile_url`、`desc`（简介）、`heat`（热度文本，可能为空）、`label`（如“热”“新”）、`published_at`、`item_key`（用于 `summary`）、`extra_info`（平台原始字段，不稳定，尽量不用）。
 - `is_ranking`：是否是有名次的排行榜；为 false 时 `rank` 只是顺序。
 - `node_id`、`tab`、`sub_tab`、`exclude_sources`（用了 `--exclude` 时）、`snapshot_id`、`next_refresh_at`（下次刷新时间）。
+- `refreshed_at`（这份内容首次出现的时间）、`checked_at`（最后一次确认仍是这份内容的时间）、`has_history`（该榜单是否支持历史）。
+- `date`、`hour`：只在查历史榜单时有，表示返回的是哪个整点。
 - `content_access`：`mode` 为 `preview` 时非会员只能看到前 `preview_limit` 条，需要如实说明结果不完整；榜单完全仅对会员开放时退出码为 4。
+
+### 历史榜单
+
+`--date` 加 `--hour` 返回北京时间该整点展示的榜单，条目字段与实时榜单相同。适合回答“上周六早上微博在聊什么”、比较同一个榜单在不同时间的变化。
+
+- 问“某件事什么时候上过榜”用 `rebang search`，它按关键词跨平台查；历史榜单只能一次看一个榜单的一个整点。
+- 购物、公众号等少数榜单不支持历史。先看实时榜单的 `has_history`。
+- 退出码 1（`not_found`）或 2 时，错误信息会说明最早能查到什么时候，或该榜单不支持历史，照着改，不要逐天试探。退出码 4 表示更早的日期需要会员，说明中有能看到哪天起。
+- `checked_at` 明显早于所查整点（超过 2 小时）时，来源当时已停止更新，回答中要说明内容实际停留在哪个时间。
+- 每个整点一次请求。一天的变化取 4~6 个整点就够，逐个调用，不要并发，也不要拉取全部 24 小时。
 
 ## rebang open
 
@@ -84,7 +99,7 @@ rebang open https://example.com/a           # 在用户的浏览器中打开
 
 | 参数 | 说明 |
 | --- | --- |
-| `--node`、`--tab`、`--sub-tab`、`--exclude` | 参数是序号时指定榜单，与 `list` 相同（`--exclude` 用于综合热榜排除来源，需登录） |
+| `--node`、`--tab`、`--sub-tab`、`--exclude`、`--date`、`--hour` | 参数是序号时指定榜单，与 `list` 相同；序号来自历史榜单时带上同样的 `--date`、`--hour` |
 | `--print` | 只输出链接，不打开浏览器 |
 | `--mobile` | 优先使用移动版链接 |
 

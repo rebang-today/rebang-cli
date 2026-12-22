@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -141,19 +140,6 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Write([]byte(`{"code":200,"msg":"ok","data":{"summary_short":"一句**话**总结","detail":{"quotes":["旧"],"reactions":{"mood":"多数支持","voices":[{"by":"网友甲","text":"不错","quote":"原话"}]},"points":["要点**一**"]},"keywords":["k"],"debug":{"model":"m"}}}`))
 		default:
 			fail(404, 1003, "record not found")
-		}
-	case "/v1/monitoring/plans", "/v1/monitoring/unread-counts", "/v1/monitoring/hits":
-		if !authed {
-			fail(401, 1004, "unauthorized")
-			return
-		}
-		switch r.URL.Path {
-		case "/v1/monitoring/plans":
-			ok([]map[string]any{{"id": 7, "name": "英伟达", "keywords": []string{"英伟达", "NVIDIA"}, "status": "active"}, {"id": 3, "name": "苹果", "keywords": []string{"苹果"}, "status": "paused"}})
-		case "/v1/monitoring/unread-counts":
-			ok(map[string]any{"all": 12, "plans": []map[string]any{{"plan_id": 7, "unread_count": 3}}})
-		default:
-			ok(fakeHits(r.URL.Query()))
 		}
 	case "/v1/cli/auth/device/code":
 		var body map[string]string
@@ -625,41 +611,6 @@ func TestNoArgsWithoutTTYPrintsHelp(t *testing.T) {
 	}
 }
 
-// fakeHits 模拟 45 条命中内容：偶数编号属于计划 7，编号能被 3 整除的已读；cursor 是偏移量。
-func fakeHits(q url.Values) map[string]any {
-	var all []map[string]any
-	for i := 0; i < 45; i++ {
-		plan, name := int64(3), "苹果"
-		if i%2 == 0 {
-			plan, name = 7, "英伟达"
-		}
-		read := i%3 == 0
-		if q.Get("plan_id") != "" && q.Get("plan_id") != strconv.FormatInt(plan, 10) {
-			continue
-		}
-		if q.Get("read_status") == "unread" && read {
-			continue
-		}
-		all = append(all, map[string]any{
-			"item_key": fmt.Sprintf("%032x", i), "title": fmt.Sprintf("命中%02d", i), "source_key": "weibo", "source_name": "微博",
-			"www_url": fmt.Sprintf("https://example.com/h%d", i), "mobile_url": fmt.Sprintf("https://m.example.com/h%d", i),
-			"matched_at": 1763000000 - i*60, "item_created_at": 1762990000, "is_read": read,
-			"plan_matches": []map[string]any{{"plan_id": plan, "plan_name": name, "keywords": []string{name}, "matched_keywords": []string{name}}},
-		})
-	}
-	size, _ := strconv.Atoi(q.Get("page_size"))
-	off, _ := strconv.Atoi(q.Get("cursor"))
-	if size < 1 || size > 30 {
-		return map[string]any{"error": "bad page_size"}
-	}
-	end := min(off+size, len(all))
-	next := ""
-	if end < len(all) {
-		next = strconv.Itoa(end)
-	}
-	return map[string]any{"items": all[off:end], "next_cursor": next, "has_more": next != "", "revision_at": 1, "revision_id": 1, "new_count": 0}
-}
-
 // TestLoginPromptBeforePolling 确认非终端时，链接、授权码与结构化的一行 JSON
 // 在第一次轮询之前就已写到标准错误，Agent 可以立刻转告用户。
 func TestLoginPromptBeforePolling(t *testing.T) {
@@ -702,7 +653,7 @@ func TestLoginPromptBeforePolling(t *testing.T) {
 	}
 }
 
-func TestFollowingMonitoringGuidance(t *testing.T) {
+func TestFollowingOmitsMonitoring(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ok := func(data any) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": 200, "msg": "success", "data": data})
@@ -711,15 +662,15 @@ func TestFollowingMonitoringGuidance(t *testing.T) {
 		case "/v1/nodes/following":
 			ok(map[string]any{"nodes": []map[string]any{
 				{"node_id": "n1", "name": "知乎热榜"},
-				{"node_id": "monitoring:all", "name": "内容监控", "type": "monitoring", "scope": "all"},
-				{"node_id": "monitoring:plan:7", "name": "英伟达监控", "type": "monitoring", "scope": "plan", "plan_id": 7},
+				{"node_id": "monitoring:all", "name": "内容监控", "type": "monitoring"},
+				{"node_id": "monitoring:plan:7", "name": "英伟达监控", "type": "monitoring"},
 				{"node_id": "monitoring:plan:12", "name": "苹果监控"},
 			}})
 		case "/v1/tabs/following":
 			ok(map[string]any{"tab_info": []map[string]any{
 				{"id": 1, "key": "weibo", "name": "微博"},
-				{"id": 0, "key": "monitoring", "name": "内容监控", "type": "monitoring", "scope": "all", "child": []map[string]any{
-					{"id": 0, "key": "monitoring:plan:7", "name": "英伟达", "type": "monitoring", "scope": "plan", "plan_id": 7},
+				{"id": 0, "key": "monitoring", "name": "内容监控", "type": "monitoring", "child": []map[string]any{
+					{"id": 0, "key": "monitoring:plan:7", "name": "英伟达", "type": "monitoring"},
 				}},
 			}})
 		default:
@@ -738,32 +689,12 @@ func TestFollowingMonitoringGuidance(t *testing.T) {
 	}
 	var res FollowingResult
 	decode(t, outJSON, &res)
-	if len(res.Nodes) != 4 || res.Nodes[2].Type != "monitoring" || res.Nodes[2].Scope != "plan" || res.Nodes[2].PlanID != 7 {
-		t.Fatalf("JSON 应保留新增监控元数据字段：%+v", res.Nodes)
+	if len(res.Nodes) != 1 || res.Nodes[0].NodeID != "n1" || len(res.Tabs) != 1 || res.Tabs[0].Key != "weibo" {
+		t.Fatalf("关注列表应去掉内容监控：%+v", res)
 	}
-	if len(res.Tabs) != 2 || res.Tabs[1].Children[0].PlanID != 7 {
-		t.Fatalf("SubTab 应保留 plan_id：%+v", res.Tabs)
-	}
-
 	outMD, _, code := h.run(true, "following", "-o", "md")
-	if code != 0 {
-		t.Fatal(code)
-	}
-	for _, bad := range []string{"rebang list --node monitoring", "rebang list --tab monitoring"} {
-		if strings.Contains(outMD, bad) {
-			t.Fatalf("不应为监控虚拟关注项输出会报 400 的 list 命令：%q\n%s", bad, outMD)
-		}
-	}
-	for _, want := range []string{
-		"rebang list --node n1",
-		"rebang list --tab weibo",
-		"rebang monitor hits |",
-		"rebang monitor hits --plan 7",
-		"rebang monitor hits --plan 12",
-	} {
-		if !strings.Contains(outMD, want) {
-			t.Fatalf("following 输出缺少 %q：\n%s", want, outMD)
-		}
+	if code != 0 || strings.Contains(outMD, "monitor") || !strings.Contains(outMD, "rebang list --node n1") || !strings.Contains(outMD, "rebang list --tab weibo") {
+		t.Fatalf("%d\n%s", code, outMD)
 	}
 }
 

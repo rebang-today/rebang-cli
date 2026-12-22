@@ -43,8 +43,6 @@ type Options struct {
 	Pointer io.Writer
 	// StatePath 是位置记忆文件的路径，为空时不读写。
 	StatePath string
-	// Web 是网站地址，用于提示去网站创建监控计划。
-	Web string
 }
 
 type focus int
@@ -59,11 +57,6 @@ type row struct {
 	title, url, mobile, meta, desc string
 	// key 是条目的 item_key，用于识别条目（预览翻页位置等）；src、when、heat 用于预览的来源、时间、热度。
 	key, src, when, heat string
-	// 内容监控的命中内容（D-27）：mon 为 true；unread 为未读；match 是命中词；plans 是命中的计划。
-	mon    bool
-	unread bool
-	match  string
-	plans  []api.MonitorPlanMatch
 }
 
 type model struct {
@@ -129,9 +122,6 @@ type model struct {
 	pvFull     bool
 	pvKey      string
 	pvOff      int
-
-	// mon 是内容监控的数据与分页状态（D-27）。
-	mon monitorState
 
 	// pointerOn 表示已把鼠标指针切换为小手。
 	pointerOn bool
@@ -217,7 +207,6 @@ func newModel(opt Options) *model {
 	return &model{
 		opt:         opt,
 		previewOff:  mem.Preview != nil && !*mem.Preview,
-		mon:         monitorState{unreadOnly: mem.MonitorUnread != nil && *mem.MonitorUnread},
 		data:        map[int64]*menuData{},
 		menuLoading: map[int64]bool{},
 		menuErrs:    map[int64]string{},
@@ -341,8 +330,6 @@ func (m *model) refresh() tea.Cmd {
 	switch {
 	case m.searchQ != "":
 		return m.runSearch(m.searchQ)
-	case m.inMonitor():
-		return m.loadMonitor(false)
 	case m.target.key() != "||":
 		return m.loadList(m.target)
 	}
@@ -370,9 +357,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	next, cmd := m.update(msg)
-	if more := m.maybeMore(); more != nil {
-		cmd = tea.Batch(cmd, more)
-	}
 	m.syncPreview()
 	if sig := m.posSignature(); sig != m.posSig {
 		// 启动后第一次得到位置只是恢复记忆，不必写入。
@@ -460,20 +444,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.data[msg.id] = cleanMenuData(msg.data)
 		if mn, ok := m.curMenu(); ok && mn.ID == msg.id {
 			m.restorePos()
-			var load tea.Cmd
 			// 正在查看搜索结果时不因菜单异步返回而清空 searchQ。
 			if m.searchQ == "" {
-				load = m.loadCurrent()
+				return m, m.loadCurrent()
 			}
-			var unread tea.Cmd
-			// 首个选中来源即为内容监控时 loadMonitor 已拉取未读数，跳过重复的 /unread-counts 请求。
-			if msg.id == followMenuID && m.hasMonitorSource(m.data[msg.id]) && !m.inMonitor() {
-				unread = m.loadMonitorUnread()
-			}
-			return m, tea.Batch(load, unread)
-		}
-		if msg.id == followMenuID && m.hasMonitorSource(m.data[msg.id]) {
-			return m, m.loadMonitorUnread()
 		}
 		return m, nil
 	case debounceMsg:
@@ -541,13 +515,6 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tickMsg:
 		return m, tea.Batch(m.refresh(), m.tick())
-	case monitorMsg:
-		return m, m.onMonitor(msg)
-	case monitorMoreMsg:
-		return m, m.onMonitorMore(msg)
-	case monitorUnreadMsg:
-		m.onMonitorUnread(msg)
-		return m, nil
 	}
 	if m.searching {
 		var cmd tea.Cmd
@@ -707,14 +674,6 @@ func (m *model) curSubs() []subTab {
 	if m.searchQ != "" {
 		return nil
 	}
-	return m.sourceSubs()
-}
-
-// sourceSubs 返回当前来源的子榜单；内容监控的子榜单是“全部”与各个计划。
-func (m *model) sourceSubs() []subTab {
-	if s := m.curSource(); s.monitoring() {
-		return m.monitorSubs()
-	}
 	return m.curSource().subs()
 }
 
@@ -767,9 +726,6 @@ func (m *model) posSignature() string {
 	sig := itoa(mn.ID) + "|" + itoa(int64(len(m.srcMem))) + "|" + itoa(int64(len(m.subMem)))
 	if m.previewOff {
 		sig += "|nopreview"
-	}
-	if m.mon.unreadOnly {
-		sig += "|unread"
 	}
 	if k, ok := m.srcMem[mn.ID]; ok {
 		sig += "|" + k
@@ -869,12 +825,7 @@ func (m *model) clearList() {
 func (m *model) loadCurrent() tea.Cmd {
 	m.debSeq++
 	m.debPending = false
-	src := m.curSource()
-	if src.monitoring() {
-		m.searchQ = ""
-		return m.loadMonitor(false)
-	}
-	t, ok := src.target(m.subIdx)
+	t, ok := m.curSource().target(m.subIdx)
 	if !ok {
 		m.clearList()
 		return nil
@@ -930,7 +881,7 @@ func (m *model) selectSource(i int) tea.Cmd {
 
 // setSub 切换到第 i 个子榜单并立即加载。
 func (m *model) setSub(i int) tea.Cmd {
-	subs := m.sourceSubs()
+	subs := m.curSource().subs()
 	if len(subs) == 0 {
 		return nil
 	}
@@ -1074,8 +1025,6 @@ func (m *model) onKey(k tea.KeyMsg) tea.Cmd {
 		m.pagePreview()
 	case "p":
 		m.togglePreview()
-	case "u":
-		return m.toggleUnread()
 	case "home", "g":
 		return m.move(-1 << 20)
 	case "end", "G":
@@ -1141,16 +1090,7 @@ func (m *model) selected() (row, bool) {
 
 func (m *model) openSelected() tea.Cmd {
 	it, _ := m.selected()
-	return m.openItem(it)
-}
-
-// openItem 用浏览器打开条目；内容监控的未读命中同时标为已读（不等待、不阻塞打开）。
-func (m *model) openItem(it row) tea.Cmd {
-	open := m.openURL(it.url)
-	if it.url == "" {
-		return open
-	}
-	return tea.Batch(open, m.markRead(it))
+	return m.openURL(it.url)
 }
 
 func (m *model) openURL(u string) tea.Cmd {
@@ -1418,9 +1358,6 @@ func (m *model) panSub(d int) {
 	labels := make([]string, len(subs))
 	for i, s := range subs {
 		labels[i] = s.label
-		if s.note != "" {
-			labels[i] += " " + s.note
-		}
 	}
 	m.subWin = panStrip(m.subWin, labels, m.subIdx, m.target.key(), m.rightWidth()-2, d)
 }

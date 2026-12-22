@@ -9,7 +9,7 @@ rebang summary <item_key> -o json
 
 | 参数 | 说明 |
 | --- | --- |
-| `<item_key>` | 必填，32 位，来自 `list`、`search`、`monitor hits` 结果中的 `item_key` |
+| `<item_key>` | 必填，32 位，来自 `list`、`search` 结果中的 `item_key` |
 
 ## 输出
 

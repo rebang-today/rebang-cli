@@ -29,7 +29,7 @@ $ rebang --help
 4 需要会员，5 被限流，6 网络错误，7 需要升级，
 8 条目暂无 AI 总结（summary）。
 
-热榜不需要登录；搜索、AI 总结、我的关注、内容监控等功能需要时再登录。
+热榜不需要登录；搜索、AI 总结、我的关注、历史榜单等功能需要时再登录。
 JSON 输出时，有新版本或已安装的 Agent Skill 版本不一致会在结果中附带 _notice 字段，
 设置 REBANG_NO_NOTICE=1 可关闭。
 
@@ -39,7 +39,7 @@ JSON 输出时，有新版本或已安装的 Agent Skill 版本不一致会在�
 
 示例：
   rebang                         进入交互界面
-  rebang auth login              可选：登录后使用搜索、AI 总结、关注与内容监控
+  rebang auth login              可选：登录后使用搜索、历史榜单、AI 总结与关注
   rebang menus                   查看菜单
   rebang list --tab weibo        查看微博热搜
   rebang search 大模型           搜索热榜条目
@@ -49,11 +49,10 @@ JSON 输出时，有新版本或已安装的 Agent Skill 版本不一致会在�
   menus        列出菜单（综合、科技、娱乐…）
   tabs         列出菜单下的 Tab 与二级 Tab
   nodes        列出可直接查看的榜单节点
-  list         查看榜单
+  list         查看实时或历史榜单
   search       搜索热榜条目
   summary      查看条目的 AI 总结
   following    我的关注（需登录）
-  monitor      内容监控：查看计划与命中内容（需登录）
   open         用浏览器打开条目
 
 账号：
@@ -75,20 +74,23 @@ JSON 输出时，有新版本或已安装的 Agent Skill 版本不一致会在�
 
 运行 "rebang <命令> --help" 查看命令的详细用法。
 $ rebang list --help
-查看榜单
+查看实时或历史榜单
 
 用法：
-  rebang list --node <id> | --tab <key> [--sub-tab <key>] [--exclude <key>] [参数]
+  rebang list --node <id> | --tab <key> [--sub-tab <key>] [--exclude <key>] [--date <日期> [--hour <整点>]] [参数]
 
 示例：
   rebang list --tab weibo
   rebang list --tab github --sub-tab daily -n 10
   rebang list --node <NODE> -o md
   rebang list --tab top --exclude douyin,bilibili
+  rebang list --tab weibo --date 2026-12-20 --hour 9
 
 参数：
+      --date string       查看历史榜单的日期 YYYY-MM-DD（北京时间）；需要登录
       --exclude strings   综合热榜排除的来源（Tab KEY），可重复或用逗号分隔；需要登录
   -h, --help              显示帮助
+      --hour string       历史榜单的整点 0~23，省略时今天取最近整点、过去的日期取 23 点
   -n, --limit int         最多返回条数（1~500）（默认 30）
       --node string       节点 ID（rebang nodes 查看）
       --sub-tab string    二级 Tab 的 KEY

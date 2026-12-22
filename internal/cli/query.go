@@ -260,13 +260,20 @@ type ListItem struct {
 
 // ListResult 是 list 命令的 JSON 输出。
 type ListResult struct {
-	NodeID        string             `json:"node_id,omitempty"`
-	Tab           string             `json:"tab,omitempty"`
-	SubTab        string             `json:"sub_tab,omitempty"`
-	Exclude       []string           `json:"exclude_sources,omitempty"`
-	SnapshotID    string             `json:"snapshot_id,omitempty"`
-	IsRanking     bool               `json:"is_ranking"`
+	NodeID     string   `json:"node_id,omitempty"`
+	Tab        string   `json:"tab,omitempty"`
+	SubTab     string   `json:"sub_tab,omitempty"`
+	Exclude    []string `json:"exclude_sources,omitempty"`
+	SnapshotID string   `json:"snapshot_id,omitempty"`
+	IsRanking  bool     `json:"is_ranking"`
+	// Date、Hour 只在查看历史榜单时输出：北京时间该整点展示的内容（D-35）。
+	Date string `json:"date,omitempty"`
+	Hour *int   `json:"hour,omitempty"`
+	// RefreshedAt 是这份内容首次出现的时间，CheckedAt 是最后一次确认的时间。
+	RefreshedAt   string             `json:"refreshed_at,omitempty"`
+	CheckedAt     string             `json:"checked_at,omitempty"`
 	NextRefreshAt string             `json:"next_refresh_at,omitempty"`
+	HasHistory    bool               `json:"has_history"`
 	ContentAccess *api.ContentAccess `json:"content_access,omitempty"`
 	Items         []ListItem         `json:"items"`
 }
@@ -274,6 +281,13 @@ type ListResult struct {
 type listTarget struct {
 	node, tab, subTab string
 	exclude           []string
+	date, hour        string
+	// history 由 validate 根据 date、hour 得出，nil 表示实时榜单。
+	history *HistoryHour
+}
+
+func (t *listTarget) request(limit int) ListRequest {
+	return ListRequest{Node: t.node, Tab: t.tab, SubTab: t.subTab, Exclude: t.exclude, History: t.history, Limit: limit}
 }
 
 // isTopGroupTab 判断是否为综合热榜（top 与 top-*），只有它们支持排除来源。
@@ -281,7 +295,7 @@ func isTopGroupTab(tab string) bool {
 	return tab == "top" || strings.HasPrefix(tab, "top-")
 }
 
-func (t *listTarget) validate() error {
+func (t *listTarget) validate(now time.Time) error {
 	t.exclude = splitKeys(t.exclude)
 	if t.node == "" && t.tab == "" {
 		return errs.Usage("请用 --node 或 --tab 指定榜单，运行 rebang nodes --menu <id> 查看")
@@ -292,11 +306,21 @@ func (t *listTarget) validate() error {
 	if t.subTab != "" && t.tab == "" {
 		return errs.Usage("--sub-tab 需要配合 --tab 使用")
 	}
+	var err error
+	if t.history, err = parseHistoryHour(t.date, t.hour, now); err != nil {
+		return err
+	}
 	if len(t.exclude) > 0 {
 		if !isTopGroupTab(t.tab) {
 			return errs.Usage("--exclude 只能用于综合热榜（--tab top 或 top-*）")
 		}
+		if t.history != nil {
+			return errs.Usage("历史榜单不支持 --exclude")
+		}
 		// 服务端对匿名请求的来源筛选返回 401，没有凭证时直接提示登录。
+		return requireLogin()
+	}
+	if t.history != nil {
 		return requireLogin()
 	}
 	return nil
@@ -307,32 +331,54 @@ func addListTargetFlags(cmd *cobra.Command, t *listTarget) {
 	cmd.Flags().StringVar(&t.tab, "tab", "", "一级 Tab 的 KEY")
 	cmd.Flags().StringVar(&t.subTab, "sub-tab", "", "二级 Tab 的 KEY")
 	cmd.Flags().StringSliceVar(&t.exclude, "exclude", nil, "综合热榜排除的来源（Tab KEY），可重复或用逗号分隔；需要登录")
+	cmd.Flags().StringVar(&t.date, "date", "", "查看历史榜单的日期 YYYY-MM-DD（北京时间）；需要登录")
+	cmd.Flags().StringVar(&t.hour, "hour", "", "历史榜单的整点 0~23，省略时今天取最近整点、过去的日期取 23 点")
+}
+
+// ListRequest 是拉取榜单的条件：Node 或 Tab（+SubTab）二选一。
+type ListRequest struct {
+	Node, Tab, SubTab string
+	// Exclude 为综合热榜要排除的来源，不能与 History 同时使用。
+	Exclude []string
+	// History 不为 nil 时查看该整点的历史榜单（需登录）。
+	History *HistoryHour
+	Limit   int
 }
 
 // FetchList 拉取榜单，按 snapshot_id 翻页直到 limit。
 // 只给出有二级 Tab 的一级 Tab 时，默认使用第一个二级 Tab。
-// exclude 为综合热榜要排除的来源。
-func FetchList(ctx context.Context, c *api.Client, node, tab, subTab string, exclude []string, limit int) (*ListResult, error) {
-	if tab != "" && subTab == "" {
-		subs, err := c.TabChildren(ctx, tab)
+func FetchList(ctx context.Context, c *api.Client, r ListRequest) (*ListResult, error) {
+	limit := r.Limit
+	if r.Tab != "" && r.SubTab == "" {
+		subs, err := c.TabChildren(ctx, r.Tab)
 		if err != nil {
 			return nil, api.MapError(err)
 		}
 		if len(subs) > 0 {
-			subTab = subs[0].Key
+			r.SubTab = subs[0].Key
 		}
 	}
-	res := &ListResult{NodeID: node, Tab: tab, SubTab: subTab, Exclude: exclude, Items: []ListItem{}}
-	q := api.ListQuery{NodeID: node, Tab: tab, SubTab: subTab, Exclude: exclude, Page: 1, PageSize: 50}
+	res := &ListResult{NodeID: r.Node, Tab: r.Tab, SubTab: r.SubTab, Exclude: r.Exclude, Items: []ListItem{}}
+	q := api.ListQuery{NodeID: r.Node, Tab: r.Tab, SubTab: r.SubTab, Exclude: r.Exclude, Page: 1, PageSize: 50}
+	if r.History != nil {
+		q.Date, q.Hour = r.History.Date, r.History.Hour
+		res.Date, res.Hour = r.History.Date, &r.History.Hour
+	}
 	if limit < 50 {
 		q.PageSize = limit
 	}
 	for {
 		page, err := c.LatestList(ctx, q)
 		if err != nil {
+			if r.History != nil {
+				return nil, historyError(ctx, c, r, err)
+			}
 			return nil, api.MapError(err)
 		}
 		if q.Page == 1 {
+			res.RefreshedAt = formatUnix(page.RefreshTime)
+			res.CheckedAt = formatUnix(page.CheckedTime)
+			res.HasHistory = page.HasHistory
 			res.SnapshotID = page.SnapshotID
 			res.IsRanking = page.IsRanking
 			res.NextRefreshAt = formatUnix(page.NextRefreshTime)
@@ -423,21 +469,22 @@ func newListCmd(a *App) *cobra.Command {
 	var t listTarget
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "list --node <id> | --tab <key> [--sub-tab <key>] [--exclude <key>]",
-		Short: "查看榜单",
+		Use:   "list --node <id> | --tab <key> [--sub-tab <key>] [--exclude <key>] [--date <日期> [--hour <整点>]]",
+		Short: "查看实时或历史榜单",
 		Example: `  rebang list --tab weibo
   rebang list --tab github --sub-tab daily -n 10
   rebang list --node <NODE> -o md
-  rebang list --tab top --exclude douyin,bilibili`,
+  rebang list --tab top --exclude douyin,bilibili
+  rebang list --tab weibo --date 2026-12-20 --hour 9`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := t.validate(); err != nil {
+			if err := t.validate(a.Now()); err != nil {
 				return err
 			}
 			if limit < 1 || limit > 500 {
 				return errs.Usage("--limit 取值范围 1~500")
 			}
-			res, err := FetchList(cmd.Context(), a.Client(), t.node, t.tab, t.subTab, t.exclude, limit)
+			res, err := FetchList(cmd.Context(), a.Client(), t.request(limit))
 			if err != nil {
 				return err
 			}
@@ -448,6 +495,9 @@ func newListCmd(a *App) *cobra.Command {
 			ft := ""
 			if res.ContentAccess != nil && res.ContentAccess.Mode == "preview" {
 				ft = fmt.Sprintf("非会员仅可预览前 %d 条，开通会员查看完整榜单。", res.ContentAccess.PreviewLimit)
+			}
+			if t.history != nil {
+				ft = strings.TrimSpace(ft + "\n" + historyNote(*t.history, res))
 			}
 			r := output.Result{
 				Data:    res,
@@ -463,7 +513,7 @@ func newListCmd(a *App) *cobra.Command {
 						b.WriteString("\n")
 					}
 					if ft != "" {
-						b.WriteString("\n> " + ft + "\n")
+						b.WriteString("\n> " + strings.ReplaceAll(ft, "\n", "\n> ") + "\n")
 					}
 					return b.String()
 				},
@@ -480,8 +530,12 @@ func newListCmd(a *App) *cobra.Command {
 }
 
 func (t listTarget) flagString() string {
+	hist := ""
+	if t.history != nil {
+		hist = t.history.flagString()
+	}
 	if t.node != "" {
-		return "--node " + t.node
+		return "--node " + t.node + hist
 	}
 	s := "--tab " + t.tab
 	if t.subTab != "" {
@@ -490,5 +544,5 @@ func (t listTarget) flagString() string {
 	if len(t.exclude) > 0 {
 		s += " --exclude " + strings.Join(t.exclude, ",")
 	}
-	return s
+	return s + hist
 }

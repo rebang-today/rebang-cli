@@ -130,7 +130,7 @@ function Install-Rebang([string[]]$opts) {
             Write-Host '  rebang skill install 安装 Agent Skill，让 Claude Code、Codex、Cursor 等使用今日热榜'
         }
         Write-Host ''
-        Write-Host '可选：rebang auth login 登录后可用我的关注、内容监控等功能'
+        Write-Host '可选：rebang auth login 登录后可用搜索、历史榜单、我的关注等功能'
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     }

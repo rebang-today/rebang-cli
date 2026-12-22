@@ -1,6 +1,6 @@
 ---
 name: rebang
-description: 今日热榜（rebang.today）命令行 rebang 的使用手册：实时热榜、历史热点搜索、条目的 AI 总结、我的关注与内容监控。当用户想知道某个平台（微博、知乎、抖音、B 站、小红书、GitHub、36氪等）现在的热门内容，某件事或某个话题有没有上过热榜、各平台怎么讨论，或要读某条热点的 AI 总结、网友观点时使用。也是 rebang-research 等今日热榜应用 skill 的基础。
+description: 今日热榜（rebang.today）命令行 rebang 的使用手册：实时热榜、某天某个小时的历史榜单、历史热点搜索、条目的 AI 总结与我的关注。当用户想知道某个平台（微博、知乎、抖音、B 站、小红书、GitHub、36氪等）现在或过去某天的热门内容，某件事或某个话题有没有上过热榜、各平台怎么讨论，或要读某条热点的 AI 总结、网友观点时使用。也是 rebang-research 等今日热榜应用 skill 的基础。
 ---
 
 # rebang：今日热榜命令行手册
@@ -36,10 +36,10 @@ rebang 是今日热榜的官方命令行，覆盖上百个中文平台的榜单�
 | --- | --- | --- | --- |
 | 菜单、Tab、榜单节点 | `menus`、`tabs`、`nodes` | 否 | 否 |
 | 查看榜单 | `list` | 否（综合热榜 `--exclude` 排除来源需要登录） | 部分榜单非会员只能看前几条（`content_access`） |
+| 历史榜单（某天某个整点的榜单） | `list --date … --hour …` | 是 | 能回看多久由服务端决定，超出时错误信息会说明 |
 | 搜索热榜条目 | `search` | 是 | 非会员可搜近 1~3 天（默认 3），可用 `--source`、`--exclude`、`--sort`；更早的时间需要会员 |
 | AI 总结 | `summary` | 是 | 是（非会员退出码 4） |
 | 我的关注 | `following` | 是 | 否 |
-| 内容监控 | `monitor plans`、`monitor hits` | 是 | 计划由用户在网站上创建 |
 | 账号与会员状态 | `auth status`、`account` | 是 | 否 |
 
 先用不需要登录和会员的功能完成任务（实时榜单不需要登录）。遇到限制时说明缺了什么，不要事先要求用户登录或开通会员。
@@ -48,11 +48,10 @@ rebang 是今日热榜的官方命令行，覆盖上百个中文平台的榜单�
 
 | 要做的事 | 读这个文件 |
 | --- | --- |
-| 找榜单、看榜单、拿 Tab KEY、打开链接（`menus`、`tabs`、`nodes`、`list`、`open`） | [references/browse.md](references/browse.md) |
+| 找榜单、看实时或历史榜单、拿 Tab KEY、打开链接（`menus`、`tabs`、`nodes`、`list`、`open`） | [references/browse.md](references/browse.md) |
 | 按关键词搜索热榜历史（`search`） | [references/search.md](references/search.md) |
 | 读某一条的 AI 总结（`summary`） | [references/summary.md](references/summary.md) |
 | 登录、账号、会员、我的关注（`auth`、`account`、`following`） | [references/account.md](references/account.md) |
-| 内容监控的计划与命中内容（`monitor`） | [references/monitor.md](references/monitor.md) |
 | 安装、升级、诊断、配置（`skill`、`update`、`doctor`、`version`） | [references/maintenance.md](references/maintenance.md) |
 
 最常用的三步：

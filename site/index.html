@@ -473,17 +473,17 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
           <p class="out">搜索近 1~3 天热点（会员可搜近一年并读 AI 总结），输出带来源的简报；未登录时 Agent 会按需发送授权链接。</p>
         </div>
         <div class="mode reveal">
-          <span class="ix">03 · 盯关键词<span class="tag">需登录</span></span>
-          <h3>我关心的事有没有新动静</h3>
-          <p class="ask">我监控的关键词今天有什么新内容？</p>
+          <span class="ix">03 · 回看历史<span class="tag">需登录</span></span>
+          <h3>那天大家在聊什么</h3>
+          <p class="ask">上周日早上微博热搜都有什么？到晚上变了吗？</p>
           <ul class="steps">
-            <li><span>rebang monitor hits --unread</span></li>
-            <li><span>rebang summary &lt;item_key&gt;</span></li>
+            <li><span>rebang list --tab weibo --date 2026-12-20 --hour 9</span></li>
+            <li><span>rebang list --tab weibo --date 2026-12-20 --hour 21</span></li>
           </ul>
-          <p class="out">按监控计划分组汇总新命中的内容（会员可读 AI 总结）。第一次用到需要登录的功能时，Agent 会把授权链接发给你确认。</p>
+          <p class="out">取回那个整点的榜单，对比哪些话题留下、哪些消失。第一次用到需要登录的功能时，Agent 会把授权链接发给你确认。</p>
         </div>
       </div>
-      <p class="soon">更多应用陆续加入：每日热点简报、监控摘要……</p>
+      <p class="soon">更多应用陆续加入：每日热点简报……</p>
     </section>
 
     <section id="how">
@@ -497,7 +497,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
           <p>手册让 Agent 知道每个命令能做什么；应用把命令组合成一件完整的事，并规定输出格式。</p>
 <pre class="tree"><span class="k">rebang/</span>             <span class="c"># 命令行手册</span>
   SKILL.md          <span class="c"># 调用约定、退出码、权限</span>
-  references/       <span class="c"># 浏览 · 搜索 · AI 总结 · 账号 · 监控</span>
+  references/       <span class="c"># 浏览 · 搜索 · AI 总结 · 账号</span>
 <span class="k">rebang-research/</span>    <span class="c"># 应用：话题研究简报</span>
 <span class="s">rebang-…/</span>           <span class="c"># 更多应用</span></pre>
         </div>
@@ -514,7 +514,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 
       <div class="feats four">
         <div class="feat reveal"><h3>只引用真实内容</h3><p>标题、热度和链接都来自命令结果，Skill 要求 Agent 不编造。</p></div>
-        <div class="feat reveal"><h3>按需登录</h3><p>看热榜不用登录。用到搜索、AI 总结（会员）、关注或监控时，Agent 才把授权链接转给你。</p></div>
+        <div class="feat reveal"><h3>按需登录</h3><p>看热榜不用登录。用到搜索、历史榜单、AI 总结（会员）或关注时，Agent 才把授权链接转给你。</p></div>
         <div class="feat reveal"><h3>随版本同步</h3><p><code>rebang update</code> 升级程序时，已安装的 Skill 一起更新。</p></div>
         <div class="feat reveal"><h3>不擅自升级</h3><p>有新版本时 Agent 只在回答末尾提醒你，不会自己动手。</p></div>
       </div>

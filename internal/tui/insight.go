@@ -101,7 +101,7 @@ func (m *model) syncPreview() {
 	}
 }
 
-// metaText 返回条目的“来源 · 时间 · 热度”（内容监控为“来源 · 命中时间”）。
+// metaText 返回条目的“来源 · 时间 · 热度”。
 func metaText(it row) string {
 	var parts []string
 	for _, s := range []string{it.src, it.when, it.heat} {
@@ -129,7 +129,7 @@ func previewStyle() summary.Style {
 	}
 }
 
-// previewContent 返回预览的全部正文行（宽 w，未截取翻页窗口）：元信息、命中、“简介”（描述）；
+// previewContent 返回预览的全部正文行（宽 w，未截取翻页窗口）：元信息、“简介”（描述）；
 // 没有简介时为“暂无摘要”。
 func (m *model) previewContent(w int) []string {
 	it, ok := m.selected()
@@ -147,9 +147,6 @@ func (m *model) previewContent(w int) []string {
 	}
 	if meta := metaText(it); meta != "" {
 		out = append(out, styleDim.Render(runewidth.Truncate(meta, w, "…")))
-	}
-	if mt := matchText(it); mt != "" {
-		add(summary.Line{Kind: summary.Para, Label: "命中：", Text: mt})
 	}
 	desc := it.desc
 	if placeholderOnly(desc) {

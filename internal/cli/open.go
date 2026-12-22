@@ -18,7 +18,7 @@ func newOpenCmd(a *App) *cobra.Command {
 		Short: "用浏览器打开条目",
 		Long: `用浏览器打开条目。
 
-参数可以是链接，也可以是榜单中的序号（需配合 --node 或 --tab）。`,
+参数可以是链接，也可以是榜单中的序号（需配合 --node 或 --tab；历史榜单再加上同样的 --date、--hour）。`,
 		Example: `  rebang open https://example.com/a
   rebang open 3 --node <NODE>
   rebang open 1 --tab weibo --print`,
@@ -34,10 +34,10 @@ func newOpenCmd(a *App) *cobra.Command {
 				if err != nil || n < 1 {
 					return errs.Usage("参数应为链接或从 1 开始的序号")
 				}
-				if err := t.validate(); err != nil {
+				if err := t.validate(a.Now()); err != nil {
 					return err
 				}
-				res, err := FetchList(cmd.Context(), a.Client(), t.node, t.tab, t.subTab, t.exclude, n)
+				res, err := FetchList(cmd.Context(), a.Client(), t.request(n))
 				if err != nil {
 					return err
 				}

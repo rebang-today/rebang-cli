@@ -246,7 +246,7 @@ func TestWheelPanOversizedSubTabDoesNotOverflow(t *testing.T) {
 	f := newFake()
 	f.data[1].tabs[1].Children = []api.SubTab{
 		{Key: "hot", Name: "热搜"},
-		{Key: "long", Name: "超长子榜单与监控计划名称在鼠标滚轮横向平移时必须单项截断不能溢出终端宽度"},
+		{Key: "long", Name: "超长子榜单名称在鼠标滚轮横向平移时必须单项截断不能溢出终端宽度"},
 		{Key: "news", Name: "要闻"},
 	}
 	m := start(t, f, Options{Now: fixedNow})

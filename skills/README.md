@@ -30,4 +30,3 @@ Claude Code 也可以通过插件市场安装：`/plugin marketplace add rebang-
 规划中的应用：
 
 - `rebang-briefing`：每日或每周热点简报，可按用户关注的领域定制。
-- `rebang-monitor-digest`：定时汇总内容监控的新命中。
