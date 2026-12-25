@@ -90,6 +90,8 @@ type Result struct {
 	Data    any
 	Columns []Column
 	Rows    [][]string
+	// Compact 为 true 时 JSON 不缩进，顶层对象中数组的每个元素占一行，减少 Agent 读取的内容。
+	Compact bool
 	// Markdown 可选，自定义 md 输出；为空时输出 Markdown 表格。
 	Markdown func() string
 	// Footer 是 table 与 md 格式下附加在末尾的说明。
@@ -124,6 +126,9 @@ func (w Writer) theme() ui.Theme {
 func (w Writer) Write(r Result) error {
 	switch w.Format {
 	case JSON:
+		if r.Compact {
+			return writeCompactJSON(w.Out, r.Data, w.Notice)
+		}
 		if w.Notice != nil {
 			return writeJSONWithNotice(w.Out, r.Data, w.Notice)
 		}
@@ -155,38 +160,77 @@ func (w Writer) Write(r Result) error {
 	}
 }
 
-// writeJSONWithNotice 在顶层 JSON 对象的末尾加上 "_notice"，保留原有字段顺序。
-func writeJSONWithNotice(out io.Writer, v, notice any) error {
-	var data, nb bytes.Buffer
-	for _, x := range []struct {
-		buf *bytes.Buffer
-		v   any
-	}{{&data, v}, {&nb, notice}} {
-		enc := json.NewEncoder(x.buf)
-		enc.SetEscapeHTML(false)
-		if err := enc.Encode(x.v); err != nil {
-			return err
+// writeCompactJSON 输出不缩进的 JSON，顶层数组中的每个对象单独占一行。
+func writeCompactJSON(out io.Writer, v, notice any) error {
+	data, err := encodeWithNotice(v, notice)
+	if err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	depth, inString, escaped := 0, false, false
+	for i, c := range data {
+		b.WriteByte(c)
+		switch {
+		case escaped:
+			escaped = false
+		case inString:
+			escaped = c == '\\'
+			inString = c != '"'
+		case c == '"':
+			inString = true
+		case c == '{' || c == '[':
+			depth++
+		case c == '}' || c == ']':
+			depth--
+		case c == ',' && depth == 2 && data[i-1] == '}':
+			b.WriteByte('\n')
 		}
 	}
-	d := bytes.TrimSpace(data.Bytes())
-	if len(d) < 2 || d[0] != '{' {
-		return WriteJSON(out, v)
+	b.WriteByte('\n')
+	_, err = out.Write(b.Bytes())
+	return err
+}
+
+// writeJSONWithNotice 输出带缩进的 JSON，并附加 "_notice"。
+func writeJSONWithNotice(out io.Writer, v, notice any) error {
+	data, err := encodeWithNotice(v, notice)
+	if err != nil {
+		return err
 	}
-	var merged bytes.Buffer
-	merged.Write(d[:len(d)-1])
-	if len(bytes.TrimSpace(d[1:len(d)-1])) > 0 {
-		merged.WriteByte(',')
-	}
-	merged.WriteString(`"` + NoticeField + `":`)
-	merged.Write(bytes.TrimSpace(nb.Bytes()))
-	merged.WriteByte('}')
 	var pretty bytes.Buffer
-	if err := json.Indent(&pretty, merged.Bytes(), "", "  "); err != nil {
+	if err := json.Indent(&pretty, data, "", "  "); err != nil {
 		return err
 	}
 	pretty.WriteByte('\n')
-	_, err := out.Write(pretty.Bytes())
+	_, err = out.Write(pretty.Bytes())
 	return err
+}
+
+// encodeWithNotice 编码为不缩进的 JSON，在顶层对象的末尾加上 "_notice"，保留原有字段顺序；
+// notice 为 nil 或结果不是对象时不附加。
+func encodeWithNotice(v, notice any) ([]byte, error) {
+	encode := func(x any) ([]byte, error) {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		err := enc.Encode(x)
+		return bytes.TrimSpace(buf.Bytes()), err
+	}
+	d, err := encode(v)
+	if err != nil || notice == nil || len(d) < 2 || d[0] != '{' {
+		return d, err
+	}
+	n, err := encode(notice)
+	if err != nil {
+		return nil, err
+	}
+	merged := d[:len(d)-1]
+	if len(merged) > 1 {
+		merged = append(merged, ',')
+	}
+	merged = append(merged, `"`+NoticeField+`":`...)
+	merged = append(merged, n...)
+	return append(merged, '}'), nil
 }
 
 // WriteJSON 输出带缩进的 JSON，不转义 HTML 字符。

@@ -4,7 +4,7 @@
 
 - 菜单（menu）：综合、科技、娱乐、财经等大类，用 ID、`menu_key` 或名称指定。
 - Tab：一个平台或一个聚合榜，如 `weibo`（微博）、`zhihu`（知乎）、`github`。Tab KEY 同时用于 `list --tab` 与 `search --source`。
-- 二级 Tab（sub-tab）：Tab 下的分榜，如 `github` 下的 `daily`。
+- 二级 Tab（sub-tab）：Tab 下的分榜，如 `github` 下的 `daily`。聚合榜 `top` 与 `top-*` 有 `today`（默认）、`weekly`、`monthly`。
 - 节点（node）：一个可以直接查看的榜单，用 `node_id` 指定。
 
 不确定 KEY 时不要猜，先用 `rebang tabs --all` 查。
@@ -68,15 +68,16 @@ rebang list --tab weibo --date 2026-12-20 --hour 9 -o json   # 历史榜单（�
 | `--date <YYYY-MM-DD>` | 历史榜单的日期（北京时间），见下文；需要登录，不能与 `--exclude` 同用 |
 | `--hour <0~23>` | 历史榜单的整点（北京时间）。省略时今天取最近的整点，过去的日期取 23 点；只给 `--hour` 表示今天 |
 | `-n, --limit <N>` | 最多返回条数，1~500，默认 30 |
+| `--brief` | 精简 JSON：条目只保留 `rank`、`title`、`heat`、`label`、`url`、`mobile_url`，每条一行。一次看多个榜单时用；需要 `desc` 或 `item_key` 时不要加 |
 
 JSON：
 
-- `items[]`：`rank`、`title`、`url`、`mobile_url`、`desc`（简介）、`heat`（热度文本，可能为空）、`label`（如“热”“新”）、`published_at`、`item_key`（用于 `summary`）、`extra_info`（平台原始字段，不稳定，尽量不用）。
+- `items[]`：`rank`、`title`、`url`、`mobile_url`（移动版链接，可能为空；读原文时优先用，见 [reading.md](reading.md)）、`desc`（简介）、`heat`（热度文本，可能为空）、`label`（如“热”“新”）、`published_at`、`item_key`（用于 `summary`）、`extra_info`（平台原始字段，不稳定，尽量不用）。
 - `is_ranking`：是否是有名次的排行榜；为 false 时 `rank` 只是顺序。
 - `node_id`、`tab`、`sub_tab`、`exclude_sources`（用了 `--exclude` 时）、`snapshot_id`、`next_refresh_at`（下次刷新时间）。
 - `refreshed_at`（这份内容首次出现的时间）、`checked_at`（最后一次确认仍是这份内容的时间）、`has_history`（该榜单是否支持历史）。
 - `date`、`hour`：只在查历史榜单时有，表示返回的是哪个整点。
-- `content_access`：`mode` 为 `preview` 时非会员只能看到前 `preview_limit` 条，需要如实说明结果不完整；榜单完全仅对会员开放时退出码为 4。
+- `content_access`：`mode` 为 `preview` 时非会员只能看到前 `preview_limit` 条，需要如实说明结果不完整，此时还有 `member_tip`（`message`、`url`），按 SKILL.md 的“回答的结尾”使用；榜单完全仅对会员开放时退出码为 4。
 
 ### 历史榜单
 

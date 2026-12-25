@@ -184,8 +184,14 @@ func MapError(err error) error {
 		return errs.Membership("该功能需要会员").WithCause(a)
 	case a.Code == codeInsightFreeQuota:
 		return errs.Membership("今天的免费 AI 总结已用完，明天再来或开通会员").WithCause(a)
-	case a.Status == http.StatusTooManyRequests || a.Code == codeTooMany || a.Code == codeAccessQuota:
-		return errs.New(errs.ExitRateLimited, errs.CodeRateLimited, "请求过于频繁", "稍后再试").WithCause(a)
+	case a.Code == codeAccessQuota:
+		// 服务端的 msg 会说明是这个小时还是今天的次数用完。
+		if msg == "" {
+			msg = "使用次数已达上限"
+		}
+		return errs.New(errs.ExitRateLimited, errs.CodeQuotaExceeded, msg, "不要连续重试；实时榜单（rebang list）仍可使用").WithCause(a)
+	case a.Status == http.StatusTooManyRequests || a.Code == codeTooMany:
+		return errs.New(errs.ExitRateLimited, errs.CodeRateLimited, "请求过于频繁", "等 20 秒以上再试，不要并行执行多条命令").WithCause(a)
 	case a.Code == codeCLITokenDenied:
 		return errs.New(errs.ExitGeneral, errs.CodeForbidden, "命令行登录无法使用该功能（"+msg+"）", "请在网站上操作").WithCause(a)
 	case a.Code == codeForbidden:

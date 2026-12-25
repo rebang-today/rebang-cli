@@ -8,7 +8,7 @@
     {
       "name": "rebang",
       "source": "./",
-      "description": "今日热榜命令行手册与热榜话题研究 skill。需要本机安装 rebang 命令行：https://cli.rebang.today"
+      "description": "今日热榜命令行手册，以及热点速览、话题研究 skill。需要本机安装 rebang 命令行：https://cli.rebang.today"
     }
   ]
 }

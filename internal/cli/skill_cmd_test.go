@@ -56,7 +56,7 @@ func TestSkillCommands(t *testing.T) {
 	if code != 0 {
 		t.Fatal(code)
 	}
-	for _, n := range []string{"rebang", "rebang-research"} {
+	for _, n := range []string{"rebang", "rebang-briefing", "rebang-research"} {
 		if _, err := os.Stat(filepath.Join(home, ".claude", "skills", n)); !os.IsNotExist(err) {
 			t.Fatal("not removed: " + n)
 		}

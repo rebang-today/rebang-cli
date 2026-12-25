@@ -27,12 +27,14 @@ const (
 	CodeUnauthorized       = "unauthorized"
 	CodeMembershipRequired = "membership_required"
 	CodeRateLimited        = "rate_limited"
-	CodeNetwork            = "network_error"
-	CodeServer             = "server_error"
-	CodeUpgradeRequired    = "upgrade_required"
-	CodeNotFound           = "not_found"
-	CodeForbidden          = "forbidden"
-	CodeSummaryNotFound    = "summary_not_found"
+	// CodeQuotaExceeded 这个小时或今天的使用次数用完，退出码同为 5，等几秒重试没有用。
+	CodeQuotaExceeded   = "quota_exceeded"
+	CodeNetwork         = "network_error"
+	CodeServer          = "server_error"
+	CodeUpgradeRequired = "upgrade_required"
+	CodeNotFound        = "not_found"
+	CodeForbidden       = "forbidden"
+	CodeSummaryNotFound = "summary_not_found"
 )
 
 // Error 是 CLI 对外输出的结构化错误。
@@ -76,7 +78,7 @@ func Membership(message string) *Error {
 	if message == "" {
 		message = "该功能需要会员"
 	}
-	return New(ExitMembership, CodeMembershipRequired, message, "开通会员请访问 https://rebang.today ，运行 rebang account 查看会员状态")
+	return New(ExitMembership, CodeMembershipRequired, message, "开通会员请访问 https://rebang.today/pricing ，运行 rebang account 查看会员状态")
 }
 
 // Network 返回网络错误。

@@ -68,6 +68,10 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(401, 1004, "unauthorized")
 			return
 		}
+		if q.Get("node_id") == "preview" {
+			ok(map[string]any{"list": []map[string]any{{"title": "a", "www_url": "u"}}, "content_access": map[string]any{"mode": "preview", "reason": "membership_required", "preview_limit": 10}})
+			return
+		}
 		if q.Get("node_id") == "locked" {
 			ok(map[string]any{"list": []any{}, "content_access": map[string]any{"mode": "locked", "reason": "membership_required"}})
 			return
@@ -98,9 +102,33 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		threeDaysAgo := time.Now().In(cst).AddDate(0, 0, -2).Format("2006-01-02")
 		if tr := q.Get("time_range"); (tr != "" && tr != "today" && tr != "3d" && tr != "custom") || (tr == "custom" && q.Get("start_date") < threeDaysAgo) {
 			if !f.vip {
-				fail(400, 1018, "user not vip")
+				msg := "非会员可搜索最近 3 天，开通会员后可搜索最近 365 天。"
+				if r.URL.Query().Get("q") == "旧服务端" {
+					msg = "user not vip"
+				}
+				fail(400, 1018, msg)
 				return
 			}
+		}
+		if q.Get("q") == "额度" {
+			fail(429, 1084, "今天的使用次数已达上限，请明天再试。")
+			return
+		}
+		if q.Get("q") == "合并" {
+			rng := map[string]any{"start_date": "2026-12-23", "end_date": "2026-12-25", "days": 3, "max_days": 3, "member_days": 365}
+			if q.Get("time_range") == "today" {
+				rng["days"], rng["start_date"] = 1, "2026-12-25"
+			}
+			if f.vip {
+				rng["max_days"] = 365
+				delete(rng, "member_days")
+			}
+			ok(map[string]any{"page": 1, "size": 20, "total": 3, "range": rng, "list": []map[string]any{
+				{"item_key": "a", "title": "同一件事", "snippet": "摘要", "tab_key": "weibo", "www_url": "https://weibo.com/1?a=1&b=2", "mobile_url": "https://m.weibo.cn/1", "created_at": 1763000100, "last_seen_at": 1763000200},
+				{"item_key": "b", "title": "另一件}, {事", "tab_key": "weibo", "www_url": "https://weibo.com/2", "created_at": 1763000000, "last_seen_at": 1763000000},
+				{"item_key": "c", "title": "同一件事", "tab_key": "zhihu", "www_url": "https://zhihu.com/1", "created_at": 1763000000, "last_seen_at": 1763000300},
+			}})
+			return
 		}
 		// 命中词带高亮标记。
 		item := map[string]any{"item_key": "k1", "title": "\uE000大模型\uE001发布", "snippet": "新一代\uE000大模型\uE001", "tab_key": "weibo", "www_url": "https://weibo.com/1", "last_seen_at": 1763000000}
@@ -388,7 +416,12 @@ func TestSearchMembership(t *testing.T) {
 		t.Fatalf("%d %s", code, stderr)
 	}
 	_, stderr, code = h.run(false, "search", "大模型", "--days", "5")
-	if code != errs.ExitMembership || !strings.Contains(stderr, "--days 1~3") {
+	if code != errs.ExitMembership || !strings.Contains(stderr, "非会员可搜索最近 3 天") {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	// 旧版服务端没有说明天数时，不显示英文原文，也不猜天数。
+	_, stderr, code = h.run(false, "search", "旧服务端", "--days", "5")
+	if code != errs.ExitMembership || strings.Contains(stderr, "user not vip") || !strings.Contains(stderr, "去掉 --days") {
 		t.Fatalf("%d %s", code, stderr)
 	}
 	// 排除来源；与 --source 互斥。

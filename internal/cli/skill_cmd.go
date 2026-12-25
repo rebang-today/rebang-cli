@@ -27,7 +27,7 @@ func newSkillCmd(a *App) *cobra.Command {
 		Short: "管理 Agent Skill",
 		Long: `管理随程序发布的 Agent Skill。
 
-rebang 是命令行手册，rebang-* 是基于它的应用（如 rebang-research 话题研究），
+rebang 是命令行手册，rebang-* 是基于它的应用（如 rebang-briefing 热点速览、rebang-research 话题研究），
 作为一组安装到各 Agent 的 skill 目录（如 ~/.claude/skills/rebang），
 rebang update 升级后会自动同步已安装的 skill。`,
 	}

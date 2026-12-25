@@ -275,6 +275,7 @@ type ListResult struct {
 	NextRefreshAt string             `json:"next_refresh_at,omitempty"`
 	HasHistory    bool               `json:"has_history"`
 	ContentAccess *api.ContentAccess `json:"content_access,omitempty"`
+	MemberTip     *MemberTip         `json:"member_tip,omitempty"`
 	Items         []ListItem         `json:"items"`
 }
 
@@ -468,8 +469,9 @@ func scalar(v any) string {
 func newListCmd(a *App) *cobra.Command {
 	var t listTarget
 	var limit int
+	var brief bool
 	cmd := &cobra.Command{
-		Use:   "list --node <id> | --tab <key> [--sub-tab <key>] [--exclude <key>] [--date <日期> [--hour <整点>]]",
+		Use:   "list --node <id> | --tab <key> [--sub-tab <key>] [--exclude <key>] [--date <日期> [--hour <整点>]] [--brief]",
 		Short: "查看实时或历史榜单",
 		Example: `  rebang list --tab weibo
   rebang list --tab github --sub-tab daily -n 10
@@ -493,14 +495,19 @@ func newListCmd(a *App) *cobra.Command {
 				rows = append(rows, []string{strconv.Itoa(it.Rank), it.Title, it.Heat, it.URL})
 			}
 			ft := ""
-			if res.ContentAccess != nil && res.ContentAccess.Mode == "preview" {
-				ft = fmt.Sprintf("非会员仅可预览前 %d 条，开通会员查看完整榜单。", res.ContentAccess.PreviewLimit)
+			if res.MemberTip = listMemberTip(res.ContentAccess, a.Config.Web()); res.MemberTip != nil {
+				ft = res.MemberTip.Message + " " + res.MemberTip.URL
+			}
+			var data any = res
+			if brief {
+				data = briefList(res)
 			}
 			if t.history != nil {
 				ft = strings.TrimSpace(ft + "\n" + historyNote(*t.history, res))
 			}
 			r := output.Result{
-				Data:    res,
+				Data:    data,
+				Compact: brief,
 				Columns: []output.Column{{Title: "#", Kind: output.KindRank}, {Title: "标题", Max: 60, Shrink: true}, {Title: "热度", Max: 12, Kind: output.KindAccent}, {Title: "链接", Max: 60, Kind: output.KindDim}},
 				Rows:    rows,
 				Markdown: func() string {
@@ -526,6 +533,7 @@ func newListCmd(a *App) *cobra.Command {
 	}
 	addListTargetFlags(cmd, &t)
 	cmd.Flags().IntVarP(&limit, "limit", "n", 30, "最多返回条数（1~500）")
+	cmd.Flags().BoolVar(&brief, "brief", false, "精简 JSON：只保留排名、标题、热度与链接，每条一行；适合一次浏览多个榜单")
 	return cmd
 }
 

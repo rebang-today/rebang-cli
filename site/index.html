@@ -468,9 +468,9 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
           <ul class="steps">
             <li><span>rebang search 新能源车 --days 7</span></li>
             <li><span>rebang search 降价 --days 7</span></li>
-            <li><span>rebang summary &lt;item_key&gt;</span></li>
+            <li><span>用你的浏览器打开原文阅读</span></li>
           </ul>
-          <p class="out">搜索近 1~3 天热点（会员可搜近一年并读 AI 总结），输出带来源的简报；未登录时 Agent 会按需发送授权链接。</p>
+          <p class="out">搜索近 1~3 天热点（会员可搜近一年），读原文后输出带来源的简报，也可以生成报告文件；未登录时 Agent 会按需发送授权链接。</p>
         </div>
         <div class="mode reveal">
           <span class="ix">03 · 回看历史<span class="tag">需登录</span></span>
@@ -497,7 +497,8 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
           <p>手册让 Agent 知道每个命令能做什么；应用把命令组合成一件完整的事，并规定输出格式。</p>
 <pre class="tree"><span class="k">rebang/</span>             <span class="c"># 命令行手册</span>
   SKILL.md          <span class="c"># 调用约定、退出码、权限</span>
-  references/       <span class="c"># 浏览 · 搜索 · AI 总结 · 账号</span>
+  references/       <span class="c"># 浏览 · 搜索 · 读原文 · AI 总结 · 账号</span>
+<span class="k">rebang-briefing/</span>    <span class="c"># 应用：热点速览</span>
 <span class="k">rebang-research/</span>    <span class="c"># 应用：话题研究简报</span>
 <span class="s">rebang-…/</span>           <span class="c"># 更多应用</span></pre>
         </div>
@@ -505,7 +506,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
           <h3>一次提问的过程</h3>
           <ol class="flow">
             <li><span>你用自然语言提问，Agent 根据 Skill 判断<b>该用哪些命令</b>。</span></li>
-            <li><span>Agent 调用 <code>rebang</code>，拿到榜单、搜索结果和 AI 总结的 <b>JSON</b>。</span></li>
+            <li><span>Agent 调用 <code>rebang</code>，拿到榜单和搜索结果的 <b>JSON</b>，再打开原文阅读。</span></li>
             <li><span>Agent 筛选、合并、整理，回答里<b>每条都附原链接</b>和查询时间。</span></li>
             <li><span>遇到需要登录或会员的功能，Agent 会<b>先问你</b>，不会自作主张。</span></li>
           </ol>
@@ -730,8 +731,9 @@ rebang update --check    <span class="c"># 只检查是否有新版本</span></p
   function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
     var scenes = [
     { cmd: '今天科技圈在聊什么？挑三条说说', out: [
-      '<span class="s">●</span> <span class="m">rebang list --tab top-tech -n 10 -o json</span>',
-      '<span class="s">●</span> <span class="m">rebang summary 7c1e… -o json</span>',
+      '<span class="k">◆</span> <span class="m">使用 skill：rebang-briefing</span>',
+      '<span class="s">●</span> <span class="m">rebang list --tab top-tech --brief -o json</span>',
+      '<span class="s">●</span> <span class="m">打开 3 篇原文</span>',
       '',
       '科技热榜今天最受关注的三条（09:30 查询）：',
       '',
@@ -746,7 +748,7 @@ rebang update --check    <span class="c"># 只检查是否有新版本</span></p
       '<span class="k">◆</span> <span class="m">使用 skill：rebang-research</span>',
       '<span class="s">●</span> <span class="m">rebang search 新能源车 --days 7 -n 50 -o json</span>',
       '<span class="s">●</span> <span class="m">rebang search 降价 --days 7 -n 50 -o json</span>',
-      '<span class="s">●</span> <span class="m">rebang summary 3f2a… -o json</span>',
+      '<span class="s">●</span> <span class="m">打开 6 篇原文</span>',
       '',
       '<span class="cmd">## 新能源车降价：最近 7 天热榜简报</span>',
       '<span class="h">查询时间 11-19 09:32 · 全部平台</span>',
@@ -757,9 +759,9 @@ rebang update --check    <span class="c"># 只检查是否有新版本</span></p
     ]},
     { cmd: '这条热搜是怎么回事？', out: [
       '<span class="s">●</span> <span class="m">rebang search 多地迎来今冬第一场雪 -o json</span>',
-      '<span class="s">●</span> <span class="m">rebang summary 9b04… -o json</span>',
+      '<span class="s">●</span> <span class="m">打开 2 篇原文</span>',
       '',
-      '据今日热榜的 AI 总结：',
+      '读了两篇报道，情况是这样：',
       '',
       '<span class="cmd">简述</span>  寒潮南下，<b>北方多地今天迎来初雪</b>。',
       '<span class="cmd">经过</span>  <span class="n">07:10</span> 气象台发布寒潮预警',

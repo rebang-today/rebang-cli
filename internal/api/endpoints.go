@@ -249,11 +249,23 @@ const (
 
 // SearchPage 一页搜索结果。
 type SearchPage struct {
-	Page    int          `json:"page"`
-	Size    int          `json:"size"`
-	Total   int64        `json:"total"`
-	HasMore bool         `json:"has_more"`
-	List    []SearchItem `json:"list"`
+	Page    int   `json:"page"`
+	Size    int   `json:"size"`
+	Total   int64 `json:"total"`
+	HasMore bool  `json:"has_more"`
+	// Range 是本次实际搜索的范围，旧版服务端不返回。
+	Range *SearchRange `json:"range"`
+	List  []SearchItem `json:"list"`
+}
+
+// SearchRange 是本次实际搜索的日期范围（北京时间，首尾都包含）与当前用户的可搜天数。
+type SearchRange struct {
+	StartDate string `json:"start_date"`
+	EndDate   string `json:"end_date"`
+	Days      int    `json:"days"`
+	MaxDays   int    `json:"max_days"`
+	// MemberDays 是开通会员后可搜的天数，只对非会员返回。
+	MemberDays int `json:"member_days"`
 }
 
 // Search GET /v1/item/search。
