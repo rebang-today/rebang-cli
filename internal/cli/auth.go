@@ -164,8 +164,11 @@ func newAuthStatusCmd(a *App) *cobra.Command {
 			tok, src := credentials.Token()
 			st := AuthStatus{Source: string(src)}
 			if tok == "" {
-				_ = a.Writer().Write(statusResult(st))
-				return errs.Unauthorized("尚未登录")
+				err := notLoggedIn()
+				if errs.ExitCode(err) == errs.ExitAuth {
+					_ = a.Writer().Write(statusResult(st))
+				}
+				return err
 			}
 			st.LoggedIn = true
 			st.Token = credentials.Mask(tok)

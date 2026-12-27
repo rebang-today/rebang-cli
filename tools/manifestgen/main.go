@@ -17,17 +17,33 @@ import (
 
 func main() {
 	var p release.Params
-	var checksums, out string
+	var checksums, out, highlights string
+	var check bool
 	flag.StringVar(&p.Version, "version", "", "发布版本，可带 v 前缀")
 	flag.StringVar(&p.MinVersion, "min-version", "", "最低支持版本，留空表示不强制升级")
 	flag.StringVar(&p.BaseURL, "base-url", "", "下载站地址，如 https://cli.rebang.today")
 	flag.StringVar(&p.NotesURL, "notes-url", "", "更新日志地址")
 	flag.StringVar(&checksums, "checksums", "dist/checksums.txt", "goreleaser 生成的 checksums.txt")
 	flag.StringVar(&out, "o", "dist/manifest.json", "输出文件")
+	flag.StringVar(&highlights, "highlights", "docs/highlights.md", "更新摘要文件")
+	flag.BoolVar(&check, "check-highlights", false, "只检查该版本的更新摘要，不生成 manifest")
 	flag.Parse()
 	p.Version = strings.TrimPrefix(p.Version, "v")
 	p.MinVersion = strings.TrimPrefix(p.MinVersion, "v")
 	p.Now = time.Now()
+
+	hf, err := os.Open(highlights)
+	if err != nil {
+		fail(err)
+	}
+	p.Highlights, err = release.Highlights(hf, p.Version)
+	hf.Close()
+	if err != nil {
+		fail(err)
+	}
+	if check {
+		return
+	}
 
 	f, err := os.Open(checksums)
 	if err != nil {

@@ -22,7 +22,7 @@ func TestSearchBriefMergesSameTitle(t *testing.T) {
 		t.Fatal(out)
 	}
 	first := v.Items[0]
-	if len(first.Sources) != 2 || first.Sources[0].MobileURL != "https://m.weibo.cn/1" || first.Sources[1].Name != "zhihu" {
+	if len(first.Sources) != 2 || first.Sources[0].URL != "https://weibo.com/1?a=1&b=2" || strings.Contains(out, "mobile_url") || first.Sources[1].Name != "zhihu" {
 		t.Fatalf("%+v", first)
 	}
 	if first.FirstSeen != formatUnix(1763000000) || first.LastSeen != formatUnix(1763000300) {
@@ -41,7 +41,7 @@ func TestListBrief(t *testing.T) {
 	}
 	var v BriefListResult
 	decode(t, out, &v)
-	if len(v.Items) != 3 || v.Items[2].Rank != 3 || v.Items[0].Heat != "1.2万" || strings.Contains(out, "extra_info") || strings.Count(out, "\n") != 3 {
+	if len(v.Items) != 3 || v.Items[2].Rank != 3 || v.Items[0].Heat != "1.2万" || strings.Contains(out, "extra_info") || strings.Contains(out, "snapshot_id") || strings.Count(out, "\n") != 3 {
 		t.Fatal(out)
 	}
 }
@@ -95,5 +95,20 @@ func TestSearchQuotaExceeded(t *testing.T) {
 	decode(t, stderr, &e)
 	if code != errs.ExitRateLimited || e.Error.Code != errs.CodeQuotaExceeded || !strings.Contains(e.Error.Message, "明天") {
 		t.Fatalf("%d %s", code, stderr)
+	}
+}
+
+// 只还原汉字，其余编码保持原样，链接含义不变。
+func TestReadableURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://s.weibo.com/weibo?q=%23%E5%BE%AE%E5%8D%9A%23&t=1": "https://s.weibo.com/weibo?q=%23微博%23&t=1",
+		"https://e.com/a%20b%26c%2Fd%EF%BC%8C%E4%BD%A0":            "https://e.com/a%20b%26c%2Fd%EF%BC%8C你",
+		"https://e.com/%C4%A3%B0%E5?x=100%":                        "https://e.com/%C4%A3%B0%E5?x=100%",
+		"https://e.com/%F0%A0%80%80":                               "https://e.com/𠀀",
+		"https://e.com/%E4%BD":                                     "https://e.com/%E4%BD",
+	} {
+		if got := readableURL(in); got != want {
+			t.Errorf("readableURL(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

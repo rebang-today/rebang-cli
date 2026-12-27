@@ -76,6 +76,11 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			ok(map[string]any{"list": []any{}, "content_access": map[string]any{"mode": "locked", "reason": "membership_required"}})
 			return
 		}
+		// 与服务端一致：GitHub 等榜单不带筛选时查不到。
+		if t := q.Get("tab"); t == "missing" || (t == "github" && q.Get("extra_filter") == "") {
+			fail(404, 1003, "latest list not found")
+			return
+		}
 		page := q.Get("page")
 		items := []map[string]any{}
 		start := 0

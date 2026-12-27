@@ -98,6 +98,16 @@ func Token() (string, Source) {
 	return strings.TrimSpace(f.Token), SourceFile
 }
 
+// Check 说明本地凭证能否读取。凭证文件存在却读不出来（权限不足、沙箱限制、文件损坏）与未登录是两回事，
+// Token 返回空时用它区分；使用环境变量时不检查文件。
+func Check() error {
+	if strings.TrimSpace(os.Getenv(EnvToken)) != "" {
+		return nil
+	}
+	_, err := Load()
+	return err
+}
+
 // SetToken 保存登录得到的 Token。凭证文件损坏或版本更高时直接报错，避免覆盖丢失 DeviceID。
 func SetToken(token string) error {
 	f, err := Load()

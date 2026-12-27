@@ -92,6 +92,8 @@ type Result struct {
 	Rows    [][]string
 	// Compact 为 true 时 JSON 不缩进，顶层对象中数组的每个元素占一行，减少 Agent 读取的内容。
 	Compact bool
+	// CompactNested 与 Compact 一起使用：顶层数组的元素里还有数组时（例如多个榜单），内层的每个元素也占一行。
+	CompactNested bool
 	// Markdown 可选，自定义 md 输出；为空时输出 Markdown 表格。
 	Markdown func() string
 	// Footer 是 table 与 md 格式下附加在末尾的说明。
@@ -127,7 +129,7 @@ func (w Writer) Write(r Result) error {
 	switch w.Format {
 	case JSON:
 		if r.Compact {
-			return writeCompactJSON(w.Out, r.Data, w.Notice)
+			return writeCompactJSON(w.Out, r.Data, w.Notice, r.CompactNested)
 		}
 		if w.Notice != nil {
 			return writeJSONWithNotice(w.Out, r.Data, w.Notice)
@@ -161,7 +163,7 @@ func (w Writer) Write(r Result) error {
 }
 
 // writeCompactJSON 输出不缩进的 JSON，顶层数组中的每个对象单独占一行。
-func writeCompactJSON(out io.Writer, v, notice any) error {
+func writeCompactJSON(out io.Writer, v, notice any, nested bool) error {
 	data, err := encodeWithNotice(v, notice)
 	if err != nil {
 		return err
@@ -182,7 +184,7 @@ func writeCompactJSON(out io.Writer, v, notice any) error {
 			depth++
 		case c == '}' || c == ']':
 			depth--
-		case c == ',' && depth == 2 && data[i-1] == '}':
+		case c == ',' && data[i-1] == '}' && (depth == 2 || nested && depth == 4):
 			b.WriteByte('\n')
 		}
 	}

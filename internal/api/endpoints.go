@@ -106,9 +106,11 @@ func (c *Client) FollowingTabs(ctx context.Context) ([]Tab, error) {
 
 // ListQuery 榜单查询条件：NodeID 或 Tab（+SubTab）二选一。
 type ListQuery struct {
-	NodeID   string
-	Tab      string
-	SubTab   string
+	NodeID string
+	Tab    string
+	SubTab string
+	// Filter 是榜单的时间等筛选（服务端 extra_filter），只与 Tab 一起使用。
+	Filter   string
 	Page     int
 	PageSize int
 	Snapshot string
@@ -174,6 +176,9 @@ func (c *Client) LatestList(ctx context.Context, q ListQuery) (*ListPage, error)
 	if q.SubTab != "" {
 		v.Set("sub_tab", q.SubTab)
 	}
+	if q.Filter != "" {
+		v.Set("extra_filter", q.Filter)
+	}
 	if q.Snapshot != "" {
 		v.Set("snapshot_id", q.Snapshot)
 	}
@@ -202,9 +207,9 @@ type HistoryAccess struct {
 }
 
 // HistoryAccess GET /v1/latest_list/history/access（需登录）。
-func (c *Client) HistoryAccess(ctx context.Context, node, tab, subTab string) (*HistoryAccess, error) {
+func (c *Client) HistoryAccess(ctx context.Context, node, tab, subTab, filter string) (*HistoryAccess, error) {
 	v := url.Values{}
-	for k, s := range map[string]string{"node_id": node, "tab": tab, "sub_tab": subTab} {
+	for k, s := range map[string]string{"node_id": node, "tab": tab, "sub_tab": subTab, "extra_filter": filter} {
 		if s != "" {
 			v.Set(k, s)
 		}

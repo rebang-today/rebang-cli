@@ -37,6 +37,9 @@ func newOpenCmd(a *App) *cobra.Command {
 				if err := t.validate(a.Now()); err != nil {
 					return err
 				}
+				if len(t.tabs) > 1 {
+					return errs.Usage("按序号打开时 --tab 只能指定一个平台")
+				}
 				res, err := FetchList(cmd.Context(), a.Client(), t.request(n))
 				if err != nil {
 					return err
@@ -65,7 +68,7 @@ func newOpenCmd(a *App) *cobra.Command {
 			})
 		},
 	}
-	addListTargetFlags(cmd, &t)
+	addListTargetFlags(cmd, &t, "一级 Tab 的 KEY")
 	cmd.Flags().BoolVar(&printOnly, "print", false, "只输出链接，不打开浏览器")
 	cmd.Flags().BoolVar(&mobile, "mobile", false, "优先使用移动版链接")
 	return cmd

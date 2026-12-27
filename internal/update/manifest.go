@@ -11,14 +11,17 @@ import (
 
 	"github.com/rebang-today/rebang-cli/internal/buildinfo"
 	"github.com/rebang-today/rebang-cli/internal/errs"
+	"github.com/rebang-today/rebang-cli/internal/ui"
 )
 
 // Manifest 是 下载站（cli.rebang.today）根目录 manifest.json 的结构。
 type Manifest struct {
-	Version    string           `json:"version"`
-	MinVersion string           `json:"min_version"`
-	ReleasedAt string           `json:"released_at,omitempty"`
-	NotesURL   string           `json:"notes_url,omitempty"`
+	Version    string `json:"version"`
+	MinVersion string `json:"min_version"`
+	ReleasedAt string `json:"released_at,omitempty"`
+	NotesURL   string `json:"notes_url,omitempty"`
+	// Highlights 是这个版本的更新摘要，用于升级提醒（D-63）。
+	Highlights []string         `json:"highlights,omitempty"`
 	Platforms  map[string]Asset `json:"platforms"`
 }
 
@@ -66,5 +69,31 @@ func FetchManifest(ctx context.Context, url string) (*Manifest, error) {
 	if _, ok := ParseVersion(m.Version); !ok {
 		return nil, errs.New(errs.ExitGeneral, errs.CodeServer, "版本信息文件缺少有效的 version", "")
 	}
+	m.Highlights = cleanHighlights(m.Highlights)
 	return &m, nil
+}
+
+const (
+	// MaxHighlights 与 MaxHighlightRunes 限制更新摘要的条数与每条字数。
+	MaxHighlights     = 5
+	MaxHighlightRunes = 60
+)
+
+// cleanHighlights 清理更新摘要：manifest 本身没有签名，而摘要会显示在终端并交给 Agent，
+// 因此去掉控制字符，并限制条数与长度。
+func cleanHighlights(in []string) []string {
+	var out []string
+	for _, s := range in {
+		s = ui.CleanText(s)
+		if s == "" {
+			continue
+		}
+		if r := []rune(s); len(r) > MaxHighlightRunes {
+			s = string(r[:MaxHighlightRunes]) + "…"
+		}
+		if out = append(out, s); len(out) == MaxHighlights {
+			break
+		}
+	}
+	return out
 }

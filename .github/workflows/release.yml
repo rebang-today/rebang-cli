@@ -50,6 +50,11 @@ jobs:
             exit 1
           fi
 
+      # 更新摘要会写入 manifest.json 并显示在升级提醒中，缺少时在构建前就中止。
+      - name: 检查更新摘要
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: go run ./tools/manifestgen -check-highlights -version "$GITHUB_REF_NAME"
+
       - name: 安装 minisign
         run: sudo apt-get update -q && sudo apt-get install -y -q minisign
 

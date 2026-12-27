@@ -35,6 +35,8 @@ const (
 	CodeNotFound        = "not_found"
 	CodeForbidden       = "forbidden"
 	CodeSummaryNotFound = "summary_not_found"
+	// CodeCredentialsUnreadable 凭证文件存在但读不出来，不等于未登录，不需要重新登录。
+	CodeCredentialsUnreadable = "credentials_unreadable"
 )
 
 // Error 是 CLI 对外输出的结构化错误。
@@ -71,6 +73,11 @@ func Unauthorized(message string) *Error {
 		message = "未登录或登录已失效"
 	}
 	return New(ExitAuth, CodeUnauthorized, message, "运行 rebang auth login 登录，或设置 REBANG_TOKEN")
+}
+
+// CredentialsUnreadable 返回读不到本地凭证的错误。
+func CredentialsUnreadable(cause error) *Error {
+	return New(ExitGeneral, CodeCredentialsUnreadable, "读不到本地登录凭证，不代表未登录", "在沙箱中运行时，允许访问 ~/.config/rebang 后重试；仍然失败再运行 rebang doctor 诊断").WithCause(cause)
 }
 
 // Membership 返回需要会员错误。

@@ -54,6 +54,8 @@ cli.rebang.today  ──CNAME──▶  OSS Bucket rebang-cli（公共读，根�
 
 ## 发布
 
+先在 `docs/highlights.md` 中写好这个版本的更新摘要（显示在用户的升级提醒里），缺少时流水线会在构建前中止。
+
 ```bash
 git tag v0.1.0
 git push origin v0.1.0
@@ -94,5 +96,6 @@ https://cli.rebang.today/
 
 ```bash
 make snapshot                                      # 构建全部平台，不签名、不发布
+go run ./tools/manifestgen -check-highlights -version <版本>   # 检查更新摘要
 go run ./tools/manifestgen -version <版本> -base-url https://example.invalid
 ```

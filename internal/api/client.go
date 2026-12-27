@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -100,6 +101,22 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("HTTP %d, code %d: %s", e.Status, e.Code, e.Msg)
 }
 
+// retryDelay 是读取请求重试前的等待时间。
+const retryDelay = 300 * time.Millisecond
+
+// retryable 判断连接错误能否立即重试。超时不重试，否则等待时间会翻倍；域名解析失败多半是断网或沙箱限制，重试没有用。
+func retryable(ctx context.Context, err error) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return false
+	}
+	var dns *net.DNSError
+	return !errors.As(err, &dns)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body any, out any) error {
 	u := c.BaseURL + "/v1" + path
 	if len(query) > 0 {
@@ -129,6 +146,14 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 	resp, err := c.HTTP.Do(req)
+	if err != nil && method == http.MethodGet && retryable(ctx, err) {
+		// 连接偶尔会被中途断开，读取请求没有副作用，隔一小会儿重试一次。
+		select {
+		case <-time.After(retryDelay):
+			resp, err = c.HTTP.Do(req)
+		case <-ctx.Done():
+		}
+	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			return err

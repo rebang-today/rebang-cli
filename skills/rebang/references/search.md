@@ -9,18 +9,18 @@ rebang search "英伟达" --source weibo,zhihu -o json         # 限定来源
 rebang search "英伟达" --exclude douyin,bilibili -o json    # 排除来源
 rebang search "英伟达" --days 3 --sort latest -o json       # 按时间排序
 rebang search "英伟达" --days 30 -n 50 -o json              # 最近 30 天（会员）
-rebang search "英伟达" --days 3 -n 200 --brief -o json      # 精简输出，先浏览大量结果
+rebang search "英伟达" --days 3 -n 30 --brief -o json       # 精简输出，多数情况用它
 ```
 
 | 参数 | 说明 |
 | --- | --- |
 | `<关键词>` | 必填。多个词会用空格拼成一个查询 |
 | `--days <N>` | 搜索最近 N 天，1~365；默认非会员近 3 天、会员近一年 |
-| `--source <KEY>` | 限定来源 Tab KEY，可重复或用逗号分隔；KEY 来自 `rebang tabs --all`，不要按平台名猜（如百度贴吧是 `baidu-tieba`）。有一个 KEY 不对或不支持搜索，整条命令就会以退出码 2 失败，按错误信息去掉它 |
+| `--source <KEY>` | 限定来源 Tab KEY，可重复或用逗号分隔；KEY 见 SKILL.md 的表或 `rebang tabs --find`，不要按平台名猜（如百度贴吧是 `baidu-tieba`）。有一个 KEY 不对或不支持搜索，整条命令就会以退出码 2 失败，按错误信息去掉它 |
 | `--exclude <KEY>` | 排除来源 Tab KEY，写法同 `--source`，两者不能同时使用 |
 | `--sort <方式>` | `relevance`（默认，按相关度）或 `latest`（按时间） |
 | `-n, --limit <N>` | 最多返回条数，1~200，默认 20 |
-| `--brief` | 精简 JSON：标题相同的结果合并成一条，去掉 `snippet` 与 `item_key`，每条一行。取较多结果时用，体积不到一半 |
+| `--brief` | 精简 JSON：标题相同的结果合并成一条，去掉 `snippet` 与 `item_key`，每条一行，体积不到一半。多数情况都该用 |
 
 ## 会员限制
 
@@ -40,7 +40,7 @@ JSON：
 - `total`：命中总数，含无关结果，不要当作热度引用；`has_more`：是否还有更多（增大 `-n` 或缩小条件）。
 - `exclude_sources`：用了 `--exclude` 时排除的来源。
 - `items[]`：`title`、`url`、`mobile_url`（移动版链接，可能为空；读原文时优先用，见 [reading.md](reading.md)）、`snippet`（命中片段）、`source`（Tab KEY）、`source_name`（平台名）、`item_key`（用于 `summary`）、`first_seen_at`（首次上榜）、`last_seen_at`（最后在榜）。
-- 加 `--brief` 时 `items[]` 为：`title`、`first_seen_at`、`last_seen_at`（各来源中最早与最晚的时间）、`sources[]`（`name`、`url`、`mobile_url`）。合并只看标题是否完全相同，`-n` 与 `total` 仍按合并前计算；需要 `snippet`（判断是否相关，或读不到原文时作依据），或要用 `summary` 时，去掉 `--brief` 再查。
+- 加 `--brief` 时 `items[]` 为：`title`、`first_seen_at`、`last_seen_at`（各来源中最早与最晚的时间）、`sources[]`（`name`、`url`）。合并只看标题是否完全相同，`-n` 与 `total` 仍按合并前计算；需要 `snippet`（判断是否相关，或读不到原文时作依据）、`mobile_url`，或要用 `summary` 时，去掉 `--brief` 再查。
 
 ## 写好关键词
 
@@ -48,4 +48,4 @@ JSON：
 - 命中很多时，先按标题是否含主体名称过滤，再看剩下的。
 - 一个主体多试几种叫法：中文名、英文名、简称、相关人物或产品。例如“英伟达”“NVIDIA”“黄仁勋”。
 - 结果可能包含同名或顺带提及的无关条目，引用前检查标题与 `snippet` 是否真的在讲这件事。
-- 需要多次搜索并汇总成报告时，使用 `rebang-research` skill；只想知道今天有什么热点，用 `rebang-briefing`，不需要搜索。
+- 研究一个话题的舆论用 `rebang-research` skill；只想知道今天有什么热点用 `rebang-briefing`，不需要搜索。

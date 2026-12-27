@@ -78,9 +78,9 @@
   | `auth login \| logout \| status` | 登录、退出、查看状态 |
   | `account` | 账号与会员状态 |
   | `menus` | 菜单列表 |
-  | `tabs --menu <id>` | 指定菜单下的 Tab |
-  | `nodes --menu <id> \| --tab <id>` | 节点列表 |
-  | `list --node <id> \| --tab <key>` | 榜单（综合热榜可 `--exclude` 排除来源，见 D-69；加 `--date`、`--hour` 看历史，见 D-35；`--brief` 见 D-74） |
+  | `tabs --menu <id> \| --all \| --find <平台名>` | 平台的 Tab（见 D-68） |
+  | `nodes --menu <id> \| --tab <id> \| --find <平台名>` | 节点列表（见 D-68） |
+  | `list --node <id> \| --tab <key>[,<key>…]` | 榜单（一次看多个平台见 D-78；综合热榜可 `--exclude` 排除来源，见 D-69；加 `--date`、`--hour` 看历史，见 D-35；`--brief` 见 D-74） |
   | `search <关键词> [--days N] [--source … \| --exclude …] [--sort …] [--limit N] [--brief]` | 搜索（见 D-69、D-74） |
   | `summary <item_key>` | 条目的 AI 总结（需要登录，见 D-26） |
   | `following` | 我的关注 |
@@ -93,7 +93,7 @@
 - **D-31 输出格式**：查询类命令支持 `-o json|md|table`。输出到终端时默认 `table`，被管道或 Agent 调用时默认 `json`。`table` 是给人看的格式，可使用卡片、颜色等样式，不作为稳定接口；只在输出连接到终端且未设置 `NO_COLOR` 时上色。`json` 与 `md` 是给 Agent 的格式，变更需遵守 D-56。
 - **D-32 错误与退出码**：错误统一输出结构化 JSON（`code`、`message`、`hint`）。退出码固定：0 成功、1 一般错误、2 参数错误、3 未登录或凭证失效、4 需要会员、5 请求受限、6 网络错误、7 需要升级、8 条目暂无 AI 总结（`rebang summary`，见 D-26）。退出码 5 用 `code` 区分两种情况：`rate_limited`（请求太快，等 20 秒以上可重试）与 `quota_exceeded`（这个小时或今天的次数用完，不要重试，`message` 沿用服务端说明，写明何时恢复）。
 - **D-33 请求标识**：每个请求携带 `User-Agent: rebang-cli/<版本> (<系统>/<架构>)`，非交互调用另带调用方式标记，供服务端区分人与 Agent 流量。UA 中不得包含 `go-http-client` 等通用库标识。
-- **D-34 网络错误不清凭证**：只有服务端明确判定 Token 无效、过期或已吊销时，才提示重新登录；网络错误、超时、5xx 一律不清除本地凭证。
+- **D-34 网络错误不清凭证**：只有服务端明确判定 Token 无效、过期或已吊销时，才提示重新登录；网络错误、超时、5xx 一律不清除本地凭证。读取请求遇到连接中断时自动重试一次；超时、域名解析失败与写入请求不重试。
 - **D-35 历史榜单**：`list` 与 `open` 加 `--date YYYY-MM-DD [--hour 0~23]`，查看北京时间该整点展示的榜单（服务端 `/v1/latest_list` 的 `date` + `hour`，只在第一页传，翻页沿用 `snapshot_id`）。
   - 时间：只给日期时，今天取最近的整点，过去的日期取 23 点；只给小时表示今天。还没到的整点与格式错误在本地报参数错误（退出码 2），不发请求。
   - 权限：需要登录，没有凭证时直接退出码 3。可回看多久、是否需要会员由服务端判断，客户端不写死天数；需要会员时退出码 4。不能与 `--exclude` 同时使用。
@@ -110,11 +110,12 @@
 - **D-50 升级策略**：
   - `rebang update` 手动升级。
   - 交互使用时每天最多检查一次新版本并提示。
-  - JSON 输出（非终端或 `-o json`）共用同一个每天一次的检查缓存（`state.json`），缓存过期时联网检查一次，最多等 1.5 秒，失败静默；结果只通过 JSON 的 `_notice` 字段告知（见 D-63），不向标准错误输出提示。md、table 的非交互调用不检查。
+  - JSON 输出（非终端或 `-o json`）共用同一个每天一次的检查缓存（`state.json`），缓存过期时联网检查一次，最多等 1.5 秒，失败静默；结果只通过 JSON 的 `_notice` 字段告知（见 D-63），不向标准错误输出提示。
+  - md、table 输出在标准输出与标准错误都是终端时使用同一个检查缓存，命令成功后向标准错误提示新版本、升级命令与更新摘要，每天最多一次；管道与脚本中不检查、不提示。`REBANG_NO_NOTICE=1` 关闭。
   - 默认不静默替换程序，可通过 `auto_update` 开启。
   - 版本低于 `min_version` 时拒绝执行并提示升级（退出码 7）。
   - 版本检查与升级只访问下载站 `https://cli.rebang.today`（见 D-53）。
-- **D-51 版本信息文件**：下载站根目录的静态文件 `https://cli.rebang.today/manifest.json`，包含最新版本、`min_version`、各平台下载地址与 sha256。升级只读取这个文件；需要强制升级时手动修改 `min_version`。
+- **D-51 版本信息文件**：下载站根目录的静态文件 `https://cli.rebang.today/manifest.json`，包含最新版本、`min_version`、更新摘要 `highlights`、各平台下载地址与 sha256。更新摘要维护在 `docs/highlights.md`，每个正式版本必填，缺少时发版中止。升级只读取这个文件；需要强制升级时手动修改 `min_version`。
 - **D-52 完整性校验**：下载后校验 sha256，并用 minisign 验证签名，公钥内置在程序中。
 - **D-53 分发渠道**：独立下载域名 `https://cli.rebang.today` 为主（国内下载快），GitHub Releases 与 Homebrew tap（`rebang-today/homebrew-tap`）为辅。该域名直接绑定独立的 OSS Bucket `rebang-cli`（公共读），文件放在 Bucket 根目录，服务器不参与；以后可在前面接 CDN，地址不变。不使用 `rebang.today/cli` 与 `cdn.rebang.today`（后者经 rebang-static 回源并永久缓存，manifest 无法及时刷新）。缓存：`manifest.json`、`install.sh`、`install.ps1` 为 `max-age=60`；`v<版本>/` 下的安装包、签名与 `checksums.txt` 为 `public, max-age=31536000, immutable`。
 - **D-54 安装方式**：
@@ -132,24 +133,27 @@
 - **D-61 两层结构**：
   1. `rebang`：命令行手册。`SKILL.md` 为入口（调用约定、退出码、能力与权限、命令路由），细节按主题放在 `references/`（browse、search、reading、summary、account、maintenance），Agent 按需读取。`TestSkillManualCoversCommands` 保证手册覆盖全部命令与参数。
   2. `rebang-*`：应用 skill，描述如何把命令组合成一件完整的事以及输出格式，命令细节一律引用手册。以 `rebang-` 开头的目录自动编译进程序，并与手册作为一组安装、同步、卸载。
-- **D-62 研究应用 `rebang-research`**：
-  1. 明确主体、时间范围与关注点。先用 `rebang account` 看会员身份：会员默认最近 7 天，非会员默认近 3 天，不靠报错试探。
-  2. 拆分关键词，多次调用 `rebang search`，必要时用 `list` 看实时名次或历史整点的名次。
-  3. 按链接去重，检查结果是否真的在讲用户问的主体，归并为 3~5 个事件并排序。
-  4. 按 D-72 读 5~10 篇原文，由 Agent 自己总结；转载只算一个来源。
-  5. 默认在对话中输出带原链接的简报；用户需要时按 `references/report.md` 生成 Markdown 或单文件 HTML 报告，保存在本机。证据不足或没有读到原文时如实说明。
-  6. 遇到退出码 4（需要会员）如实告知并退回近 3 天，不得编造；退出码 3 按 D-64 按需登录处理。
-- **D-63 JSON 版本提醒**：JSON 输出时，若每天一次的检查发现新版本，或本机已安装的 skill（`~/.claude`、`~/.codex`、`~/.agents`、`~/.cursor`、`~/.gemini` 下由 rebang 安装的）与程序版本不一致，在结果的顶层对象末尾附加 `_notice`：`{"update":{"current","latest","command":"rebang update"},"skill":{"installed","expected","dirs","command":"rebang skill install"}}`，没有的部分省略，都没有时不出现该字段。结果不是对象时不附加；`rebang update` 自身不附加；开发版不检查；`REBANG_NO_NOTICE=1` 关闭。skill 要求 Agent 先完成任务，最后提醒用户运行对应命令，不得自行升级或重装。
-- **D-64 按需登录**：热榜不需要登录；搜索与 AI 总结需要登录（服务端为防批量导出而收紧，命令在没有凭证时直接退出码 3）。安装与 Agent 指引中都不把登录作为必要步骤。skill 规定：只有命令以退出码 3 结束时，Agent 才告诉用户该功能需要登录并询问是否现在登录；用户同意后在后台运行 `rebang auth login --no-browser`，把链接与授权码原样转告用户，等命令自行退出后运行 `rebang auth status` 确认，再重试原命令；用户拒绝时继续用无需登录的功能完成任务。为此 `auth login` 在 JSON 输出时拿到授权码后立即（第一次轮询之前）在标准错误输出可读提示与一行 JSON：`{"event":"login_pending","verification_uri","verification_uri_complete","user_code","expires_in"}`；终端 table 模式不输出这一行。
+- **D-62 研究应用 `rebang-research`**：回答“怎么回事、怎么看、什么时候上的热搜、涨还是跌、有没有负面”。
+  1. 默认给短答案：最多 3 个关键词调用 `rebang search`（默认近 3 天，不先查会员身份），剔除无关结果并归并同一件事，再用 Agent 自己的网页搜索补充事实与观点（D-72）。涨跌用当前榜单与 2~4 个历史整点的名次比较，没有可比的名次时说看不出。
+  2. 用户要报告或深入分析时才扩大范围，读 5~10 篇原文（转载只算一个来源），按 `references/report.md` 生成 Markdown 或单文件 HTML 报告，保存在本机。
+  3. 退出码 4 退回近 3 天并说明；退出码 3 改用实时榜单与网页搜索完成，不得编造。
+- **D-63 JSON 版本提醒**：JSON 输出时，若每天一次的检查发现新版本，或本机已安装的 skill（`~/.claude`、`~/.codex`、`~/.agents`、`~/.cursor`、`~/.gemini` 下由 rebang 安装的）与程序版本不一致，在结果的顶层对象末尾附加 `_notice`：`{"update":{"current","latest","highlights","command":"rebang update"},"skill":{"installed","expected","dirs","command":"rebang skill install"}}`，没有的部分省略，都没有时不出现该字段。结果不是对象时不附加；`rebang update` 自身不附加；开发版不检查；`REBANG_NO_NOTICE=1` 关闭。通过 Homebrew 安装时 `update.command` 为 `brew upgrade rebang`。`highlights` 是最新版本的更新摘要，客户端会清理控制字符并限制长度。skill 要求 Agent 先完成任务，最后说明更新内容并询问是否帮忙升级，每个会话最多问一次，用户同意后才执行，不得自行升级或重装。
+- **D-64 按需登录**：热榜不需要登录；搜索与 AI 总结需要登录（服务端为防批量导出而收紧，命令在没有凭证时直接退出码 3）。安装与 Agent 指引中都不把登录作为必要步骤。skill 规定：命令以退出码 3 结束时，Agent 先用实时榜单与网页搜索完成回答，末尾用一句话说明登录后还能查什么，不停下来等待；用户要登录时在后台运行 `rebang auth login --no-browser`，把链接与授权码原样转告用户，等命令自行退出后运行 `rebang auth status` 确认，再重试原命令。为此 `auth login` 在 JSON 输出时拿到授权码后立即（第一次轮询之前）在标准错误输出可读提示与一行 JSON：`{"event":"login_pending","verification_uri","verification_uri_complete","user_code","expires_in"}`；终端 table 模式不输出这一行。
 - **D-65 安装时安装 skill**：`install.sh` / `install.ps1` 安装完成后，检测到 `~/.claude`、`~/.codex`、`~/.agents`、`~/.cursor`、`~/.gemini` 任一存在时询问“检测到 Claude Code、Codex，是否安装 rebang Agent Skill？[Y/n]”（列出检测到的 Agent），默认是，确认后运行新装程序的 `rebang skill install`，失败不影响程序安装。`curl | sh` 时从 `/dev/tty` 读取回答；没有终端（CI 等，Windows 为输入被重定向）时不安装。`REBANG_INSTALL_SKILL=1|0` 或参数 `--with-skill` / `--no-skill` 明确选择，不再询问；未检测到 Agent 时不询问，只提示可运行 `rebang skill install`。结尾的登录提示为可选：“可选：rebang auth login 登录后可用搜索、历史榜单、我的关注等功能”，不追问、不打开浏览器。交给 Agent 的安装指引见 D-66。
 - **D-66 一句话交给 Agent 安装**：官网与 README 只提供一句话：“帮我安装今日热榜 CLI 和 Skill：https://cli.rebang.today/install.md”。`site/install.md` 是 CLI 安装指南，供 Agent 读取执行（检查是否已装 → 安装脚本加 `--with-skill` → `rebang skill status` 确认 → 用无需登录的 `rebang list` 验证 → 告诉用户可以怎么问），不包含登录步骤，不修改 shell 配置、不用 sudo；发版时与 `install.sh` 一起上传到下载站根目录。官网以“CLI + Skill 搭配用户自己的 Agent”为主，自己使用命令行与交互界面放在次要位置。
 - **D-67 其他安装渠道**：同一个 `skills/` 目录也支持 `npx skills add rebang-today/rebang-cli -g`，以及 Claude Code 插件市场（仓库根目录 `.claude-plugin/`：`/plugin marketplace add rebang-today/rebang-cli`，`/plugin install rebang@rebang-today`）。这些方式不随 `rebang update` 自动同步，由各自的工具更新。
-- **D-68 `tabs --all`**：列出全部菜单的 Tab，按 KEY 去重，`menus` 字段为所属菜单，供 Agent 一次查到所有可用的 Tab KEY；与 `--menu` 互斥。
-- **D-72 正文由用户的 Agent 读取**：rebang 只提供榜单、热度、时间与原链接，不抓取文章正文，也不在命令里做总结。skill 指导 Agent 打开原文并自己总结（`skills/rebang/references/reading.md`）：优先用能操作用户真实浏览器的工具（有登录状态），其次是 Agent 内置的浏览器，最后才是直接抓取。没读全时不中断任务，在结果中说明选了几篇、读到几篇、缺了什么与原因，并按原因建议怎样能看得更全（登录网站、接上浏览器工具等），用户处理后只重读缺的部分。结果中有 `mobile_url` 时优先打开它：微博移动版不登录就能看，部分媒体的移动版不执行脚本也有正文。选链接时优先文章页，其次问答与讨论页；搜索结果页与视频通常没有正文，换同一事件的其他链接。只读不操作账号，不代填密码，不绕过验证码、付费墙与反爬。`rebang summary`（D-26）保留，仅作为会员在读不到原文时的参考，应用 skill 不依赖它。
+- **D-68 查平台**：`tabs --find <平台名>` 与 `nodes --find <平台名>` 在全部菜单中按名称或 KEY 查找，忽略大小写与空格，内置少量常见别名（如“B站”→哔哩哔哩），找不到时退出码 1。`tabs --all` 列出全部 Tab，按 KEY 去重，`menus` 字段为所属菜单。这些参数与 `--menu` 互斥。
+- **D-72 正文由用户的 Agent 读取**：rebang 只提供榜单、热度、时间与原链接，不抓取文章正文，也不在命令里做总结。日常问题由 Agent 用自带的网页搜索补充事实，不逐条打开原文；用户要报告或深入分析、搜索说不清或互相矛盾、需要引用原话，或没有搜索工具时才读原文（`skills/rebang/references/reading.md`）：优先用能操作用户真实浏览器的工具（有登录状态），其次是 Agent 内置的浏览器，最后才是直接抓取。没读全时不中断任务，在结果中说明选了几篇、读到几篇、缺了什么与原因，并按原因建议怎样能看得更全（登录网站、接上浏览器工具等），用户处理后只重读缺的部分。优先打开 `mobile_url`（`--brief` 不含，用 `open --mobile --print` 或去掉 `--brief` 取得）：微博移动版不登录就能看，部分媒体的移动版不执行脚本也有正文。选链接时优先文章页，其次问答与讨论页；搜索结果页与视频通常没有正文，换同一事件的其他链接。只读不操作账号，不代填密码，不绕过验证码、付费墙与反爬。`rebang summary`（D-26）保留，仅作为会员在读不到原文时的参考，应用 skill 不依赖它。
 - **D-73 结尾的受限提示与数据来源**：用到 rebang 数据的回答，由 skill 要求 Agent 在结尾加两行：受限提示（例如“本次搜索范围是最近 3 天，开通热榜会员后可放宽到近一年”，链接到 https://rebang.today/pricing ）与数据来源（直接写出地址“数据来源：今日热榜 https://rebang.today”，终端里也看得到）。受限提示只在命令返回 `member_tip`（见 D-75）或退出码 4 时出现，内容照抄命令返回，同一项限制一次对话只提示一次，不催促、不写价格；数据来源每次都写。生成的报告文件只写数据来源，不写会员提示。规则集中在 `skills/rebang/SKILL.md` 的“回答的结尾”，应用 skill 引用它。
-- **D-74 精简输出 `--brief`**：`list` 与 `search` 的 JSON 供 Agent 一次浏览大量条目，减少上下文占用。`list` 条目只保留 `rank`、`title`、`heat`、`label`、`url`、`mobile_url`；`search` 合并标题完全相同的结果，保留 `title`、`first_seen_at`、`last_seen_at` 与 `sources[]`（`name`、`url`、`mobile_url`）。不缩进，每个条目一行。榜单时间、受限信息等顶层字段不省略，`total` 与 `--limit` 仍按合并前计算。不影响 table 与 md。
+- **D-74 精简输出 `--brief`**：`list` 与 `search` 的 JSON 供 Agent 一次浏览大量条目，减少上下文占用。`list` 条目只保留 `rank`、`title`、`heat`、`label`、`url`；`search` 合并标题完全相同的结果，保留 `title`、`first_seen_at`、`last_seen_at` 与 `sources[]`（`name`、`url`）。链接中的汉字还原为原文，其余编码不变；不含 `mobile_url` 与 `snapshot_id`。不缩进，每个条目一行。榜单时间、受限信息等顶层字段不省略，`total` 与 `--limit` 仍按合并前计算。不影响 table 与 md。
 - **D-75 会员提示 `member_tip`**：结果因为不是会员而变少时，JSON 顶层附加 `member_tip`（`message`、`url`），md 与 table 在末尾显示。搜索以服务端 `/v1/item/search` 返回的 `range`（实际起止日期、`max_days`、`member_days`）为准，用满非会员天数才提示；榜单以 `content_access` 的预览状态为准。客户端与 skill 都不写死天数，服务端不返回 `range` 时不提示。
-- **D-76 速览应用 `rebang-briefing`**：回答“今天有什么热点”。按范围看 3~4 个实时榜单（不需要登录），由 Agent 合并同一件事，选 8~10 条、重点 3~5 条，每条重点读 1 篇原文，其余只列标题与链接。不使用服务端的热点聚合。各平台热度值不可比，排序看出现的榜单数与名次。定时运行由用户的 Agent 自己安排，rebang 不提供。
+- **D-76 速览与选题应用**：
+  - `rebang-briefing` 回答“今天有什么热点”：一条命令看 3~4 个实时榜单（不需要登录），由 Agent 合并同一件事，选 8 条左右、重点 3~5 条，用网页搜索补上事实，其余只列标题与链接。用户要发群时给不含 Markdown 的纯文本。不使用服务端的热点聚合。各平台热度值不可比，排序看出现的榜单数与名次。定时运行由用户的 Agent 自己安排，rebang 不提供。
+  - `rebang-ideas` 回答“写什么、拍什么”：从实时榜单中按热度、有话可说、做得到、来得及四项筛选，默认 5 个，每个给出标题、热点依据、切入角度（短视频为拍法）与时效。
+- **D-77 装了 skill 不能比不装更差**：以同一个 Agent 不装 skill 时的回答为基准，耗时与内容都不能更差。做法：热榜提供名次、热度、时间与链接，事实用 Agent 自带的网页搜索补充；日常问题 3~5 步答完；应用 skill 可单独使用，不要求先读手册、查版本或账号；回答先给结论。修改 skill 后用真实问题对比验证。过去某天的名次、上榜时间与次数只能来自命令，没有登录时直接说明查不到，不用网页搜索的说法代替。
+- **D-78 多平台榜单**：`list --tab a,b,c` 依次取多个平台（最多 8 个，不并发，避免触发限流），JSON 为 `lists[]`，顺序与参数一致；个别平台失败时该项为 `{tab, error}`，其余照常返回，全部失败时返回第一个错误。不能与 `--sub-tab`、`--exclude` 同用。
+- **D-79 默认筛选**：GitHub、京东、什么值得买等榜单必须带筛选条件才有数据，客户端自动使用与网站相同的默认筛选，并在 `period` 中说明时间范围（如“今日”“近 2 小时”）。
+- **D-80 凭证读取失败**：凭证文件存在但无法读取时，报告 `credentials_unreadable`（退出码 1），不当作未登录，避免 Agent 在沙箱中误导用户重新登录。不需要登录的命令照常可用。
 
 - **D-69 搜索与来源筛选**：服务端规则见服务端 docs/access-quota.md，客户端不重复判断会员。
   - 搜索需要登录。非会员可搜近 1~3 天（`--days 1~3`，默认 3；2 天以自定义日期请求，服务端校验落在近 3 天内），可用 `--source` 限定来源、`--exclude` 排除来源（两者互斥）、`--sort` 排序；更早的时间需要会员，退出码 4，提示说明非会员只能用 1~3。

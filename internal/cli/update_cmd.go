@@ -26,6 +26,7 @@ type UpdateResult struct {
 	Updated       bool     `json:"updated"`
 	CheckOnly     bool     `json:"check_only,omitempty"`
 	NotesURL      string   `json:"notes_url,omitempty"`
+	Highlights    []string `json:"highlights,omitempty"`
 	SkillsUpdated []string `json:"skills_updated,omitempty"`
 }
 
@@ -57,7 +58,7 @@ func newUpdateCmd(a *App) *cobra.Command {
 			}
 			update.Record(m, a.Now())
 			cur := buildinfo.Version
-			res := UpdateResult{Current: cur, Latest: m.Version, MinVersion: m.MinVersion, NotesURL: m.NotesURL, CheckOnly: check}
+			res := UpdateResult{Current: cur, Latest: m.Version, MinVersion: m.MinVersion, NotesURL: m.NotesURL, Highlights: m.Highlights, CheckOnly: check}
 			newer := update.Compare(m.Version, cur) > 0 || (force && !check)
 			if !newer || check {
 				msg := "已是最新版本"
@@ -152,6 +153,9 @@ func updatePretty(r UpdateResult) func(t ui.Theme, width int) string {
 		default:
 			b.WriteString(t.Success("已是最新版本 "+r.Current) + "\n")
 			return b.String()
+		}
+		for _, h := range r.Highlights {
+			b.WriteString("  " + t.Dim.Render("· "+h) + "\n")
 		}
 		if r.NotesURL != "" {
 			b.WriteString("  " + t.Dim.Render("更新说明：") + t.Accent.Render(r.NotesURL) + "\n")

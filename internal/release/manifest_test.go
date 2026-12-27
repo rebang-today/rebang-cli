@@ -45,3 +45,21 @@ func TestBuildRejects(t *testing.T) {
 		t.Error("空 checksums 应报错")
 	}
 }
+
+func TestHighlights(t *testing.T) {
+	const doc = "# 更新摘要\n\n- 说明不算\n\n## 0.6.0\n\n- 新功能\n- 修复\n\n## 0.5.0\n\n- 旧内容\n\n## 0.4.0\n"
+	got, err := Highlights(strings.NewReader(doc), "0.6.0")
+	if err != nil || strings.Join(got, "|") != "新功能|修复" {
+		t.Fatalf("%v %v", got, err)
+	}
+	for name, c := range map[string][2]string{
+		"缺少版本": {doc, "0.7.0"},
+		"没有内容": {doc, "0.4.0"},
+		"太长":   {"## 1.0.0\n- " + strings.Repeat("字", 61), "1.0.0"},
+		"太多":   {"## 1.0.0\n" + strings.Repeat("- 一条\n", 6), "1.0.0"},
+	} {
+		if _, err := Highlights(strings.NewReader(c[0]), c[1]); err == nil {
+			t.Errorf("%s 应报错", name)
+		}
+	}
+}

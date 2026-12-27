@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -116,6 +117,27 @@ func allTabs(ctx context.Context, c *api.Client) ([]MenuTab, error) {
 	return out, nil
 }
 
+// matchName 判断平台的 KEY 或名称是否包含要找的词，忽略大小写与空格。
+func matchName(word string, values ...string) bool {
+	norm := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, " ", "")) }
+	w := norm(word)
+	if full, ok := nameAliases[w]; ok {
+		w = full
+	}
+	for _, v := range values {
+		if strings.Contains(norm(v), w) {
+			return true
+		}
+	}
+	return false
+}
+
+// nameAliases 是平台的常用叫法，键与值都是 matchName 归一化后的写法。
+var nameAliases = map[string]string{
+	"b站": "哔哩哔哩", "推特": "twitter", "头条": "今日头条", "贴吧": "百度贴吧",
+	"微信": "公众号", "微信公众号": "公众号", "淘宝热卖": "淘宝", "值得买": "什么值得买",
+}
+
 func subTabText(t api.Tab) string {
 	subs := make([]string, 0, len(t.Children))
 	for _, s := range t.Children {
@@ -125,23 +147,31 @@ func subTabText(t api.Tab) string {
 }
 
 func newTabsCmd(a *App) *cobra.Command {
-	var menu string
+	var menu, find string
 	var all bool
 	cmd := &cobra.Command{
-		Use:   "tabs --menu <id> | --all",
+		Use:   "tabs --menu <id> | --all | --find <平台名>",
 		Short: "列出菜单下的 Tab 与二级 Tab",
 		Example: `  rebang tabs --menu tech
+  rebang tabs --find 小红书    # 按名称查某个平台的 KEY
   rebang tabs --all -o json   # 全部菜单的 Tab，适合一次查出所有 Tab KEY`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c := a.Client()
-			if all {
-				if menu != "" {
-					return errs.Usage("--menu 与 --all 不能同时使用")
-				}
+			find = strings.TrimSpace(find)
+			if menu != "" && (all || find != "") {
+				return errs.Usage("--menu 不能与 --all、--find 同时使用")
+			}
+			if all || find != "" {
 				tabs, err := allTabs(cmd.Context(), c)
 				if err != nil {
 					return err
+				}
+				if find != "" {
+					tabs = slices.DeleteFunc(tabs, func(t MenuTab) bool { return !matchName(find, t.Key, t.Name) })
+					if len(tabs) == 0 {
+						return errs.New(errs.ExitGeneral, errs.CodeNotFound, fmt.Sprintf("没有找到名称包含 %q 的平台", find), "换个叫法再试，或运行 rebang tabs --all 查看全部")
+					}
 				}
 				rows := [][]string{}
 				for _, t := range tabs {
@@ -176,6 +206,7 @@ func newTabsCmd(a *App) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&menu, "menu", "", "菜单 ID、KEY 或名称")
 	cmd.Flags().BoolVar(&all, "all", false, "列出全部菜单的 Tab（按 KEY 去重，menus 为所属菜单）")
+	cmd.Flags().StringVar(&find, "find", "", "在全部菜单中按平台名称或 KEY 查找")
 	return cmd
 }
 
@@ -186,17 +217,67 @@ type TabNode struct {
 	Name   string `json:"name"`
 }
 
+// findNodes 在全部菜单中按平台名称查找榜单节点，按节点 ID 去重。
+func findNodes(ctx context.Context, c *api.Client, word string) ([]api.Node, error) {
+	menus, err := c.Menus(ctx)
+	if err != nil {
+		return nil, api.MapError(err)
+	}
+	out := []api.Node{}
+	seen := map[string]bool{}
+	for i, m := range menus {
+		// 与 allTabs 相同，逐个请求时留出间隔。
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(allTabsInterval):
+			}
+		}
+		nodes, err := c.MenuNodes(ctx, m.ID)
+		if err != nil {
+			return nil, api.MapError(err)
+		}
+		for _, n := range nodes {
+			if !seen[n.NodeID] && matchName(word, n.Name) {
+				seen[n.NodeID] = true
+				out = append(out, n)
+			}
+		}
+	}
+	return out, nil
+}
+
 func newNodesCmd(a *App) *cobra.Command {
-	var menu, tab string
+	var menu, tab, find string
 	cmd := &cobra.Command{
-		Use:   "nodes --menu <id> | --tab <key>",
+		Use:   "nodes --menu <id> | --tab <key> | --find <平台名>",
 		Short: "列出可直接查看的榜单节点",
-		Args:  cobra.NoArgs,
+		Example: `  rebang nodes --menu tech
+  rebang nodes --find GitHub   # 某个平台的全部榜单，例如 GitHub 的今日、本周、本月`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if (menu == "") == (tab == "") {
-				return errs.Usage("--menu 与 --tab 必须且只能指定一个")
+			find = strings.TrimSpace(find)
+			given := 0
+			for _, s := range []string{menu, tab, find} {
+				if s != "" {
+					given++
+				}
+			}
+			if given != 1 {
+				return errs.Usage("--menu、--tab 与 --find 必须且只能指定一个")
 			}
 			c := a.Client()
+			if find != "" {
+				nodes, err := findNodes(cmd.Context(), c, find)
+				if err != nil {
+					return err
+				}
+				if len(nodes) == 0 {
+					return errs.New(errs.ExitGeneral, errs.CodeNotFound, fmt.Sprintf("没有找到名称包含 %q 的榜单", find), "运行 rebang tabs --find <平台名> 查 KEY，再用 rebang list --tab <KEY> 查看")
+				}
+				return a.Writer().Write(nodesResult(a, map[string]any{"nodes": nodes}, nodes))
+			}
 			if tab != "" {
 				subs, err := c.TabChildren(cmd.Context(), tab)
 				if err != nil {
@@ -228,6 +309,7 @@ func newNodesCmd(a *App) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&menu, "menu", "", "菜单 ID、KEY 或名称")
 	cmd.Flags().StringVar(&tab, "tab", "", "一级 Tab 的 KEY")
+	cmd.Flags().StringVar(&find, "find", "", "在全部菜单中按平台名称查找")
 	return cmd
 }
 
@@ -260,9 +342,11 @@ type ListItem struct {
 
 // ListResult 是 list 命令的 JSON 输出。
 type ListResult struct {
-	NodeID     string   `json:"node_id,omitempty"`
-	Tab        string   `json:"tab,omitempty"`
-	SubTab     string   `json:"sub_tab,omitempty"`
+	NodeID string `json:"node_id,omitempty"`
+	Tab    string `json:"tab,omitempty"`
+	SubTab string `json:"sub_tab,omitempty"`
+	// Period 是按 Tab 查看时默认采用的时间范围，例如 GitHub 的“今日”；没有这类筛选的榜单不输出。
+	Period     string   `json:"period,omitempty"`
 	Exclude    []string `json:"exclude_sources,omitempty"`
 	SnapshotID string   `json:"snapshot_id,omitempty"`
 	IsRanking  bool     `json:"is_ranking"`
@@ -283,6 +367,8 @@ type listTarget struct {
 	node, tab, subTab string
 	exclude           []string
 	date, hour        string
+	// tabs 由 validate 拆分 tab 得出，多于一个时一次查看多个平台。
+	tabs []string
 	// history 由 validate 根据 date、hour 得出，nil 表示实时榜单。
 	history *HistoryHour
 }
@@ -303,6 +389,15 @@ func (t *listTarget) validate(now time.Time) error {
 	}
 	if t.node != "" && t.tab != "" {
 		return errs.Usage("--node 与 --tab 不能同时使用")
+	}
+	if t.tabs = splitKeys([]string{t.tab}); len(t.tabs) == 1 {
+		t.tab = t.tabs[0]
+	}
+	if len(t.tabs) > maxListTabs {
+		return errs.Usage("--tab 一次最多 %d 个平台", maxListTabs)
+	}
+	if len(t.tabs) > 1 && (t.subTab != "" || len(t.exclude) > 0) {
+		return errs.Usage("一次看多个平台时不能使用 --sub-tab 与 --exclude")
 	}
 	if t.subTab != "" && t.tab == "" {
 		return errs.Usage("--sub-tab 需要配合 --tab 使用")
@@ -327,9 +422,9 @@ func (t *listTarget) validate(now time.Time) error {
 	return nil
 }
 
-func addListTargetFlags(cmd *cobra.Command, t *listTarget) {
+func addListTargetFlags(cmd *cobra.Command, t *listTarget, tabUsage string) {
 	cmd.Flags().StringVar(&t.node, "node", "", "节点 ID（rebang nodes 查看）")
-	cmd.Flags().StringVar(&t.tab, "tab", "", "一级 Tab 的 KEY")
+	cmd.Flags().StringVar(&t.tab, "tab", "", tabUsage)
 	cmd.Flags().StringVar(&t.subTab, "sub-tab", "", "二级 Tab 的 KEY")
 	cmd.Flags().StringSliceVar(&t.exclude, "exclude", nil, "综合热榜排除的来源（Tab KEY），可重复或用逗号分隔；需要登录")
 	cmd.Flags().StringVar(&t.date, "date", "", "查看历史榜单的日期 YYYY-MM-DD（北京时间）；需要登录")
@@ -346,6 +441,26 @@ type ListRequest struct {
 	Limit   int
 }
 
+// tabFilter 是必须带筛选才能查看的榜单的默认筛选。
+type tabFilter struct{ value, period string }
+
+// defaultFilter 返回默认筛选，与网站打开该榜单时一致；其余榜单返回空值。
+// 其他时间范围各有自己的节点，用 nodes --find 查节点 ID。
+func defaultFilter(tab, subTab string) tabFilter {
+	switch tab {
+	case "github":
+		return tabFilter{"date_type=daily&chinese=false", "今日"}
+	case "jd":
+		return tabFilter{"date_type=1", "近 2 小时"}
+	case "smzdm":
+		if subTab == "post" {
+			return tabFilter{"unit=1", "今日"}
+		}
+		return tabFilter{"date_type=24h", "近 24 小时"}
+	}
+	return tabFilter{}
+}
+
 // FetchList 拉取榜单，按 snapshot_id 翻页直到 limit。
 // 只给出有二级 Tab 的一级 Tab 时，默认使用第一个二级 Tab。
 func FetchList(ctx context.Context, c *api.Client, r ListRequest) (*ListResult, error) {
@@ -359,8 +474,9 @@ func FetchList(ctx context.Context, c *api.Client, r ListRequest) (*ListResult, 
 			r.SubTab = subs[0].Key
 		}
 	}
-	res := &ListResult{NodeID: r.Node, Tab: r.Tab, SubTab: r.SubTab, Exclude: r.Exclude, Items: []ListItem{}}
-	q := api.ListQuery{NodeID: r.Node, Tab: r.Tab, SubTab: r.SubTab, Exclude: r.Exclude, Page: 1, PageSize: 50}
+	filter := defaultFilter(r.Tab, r.SubTab)
+	res := &ListResult{NodeID: r.Node, Tab: r.Tab, SubTab: r.SubTab, Period: filter.period, Exclude: r.Exclude, Items: []ListItem{}}
+	q := api.ListQuery{NodeID: r.Node, Tab: r.Tab, SubTab: r.SubTab, Filter: filter.value, Exclude: r.Exclude, Page: 1, PageSize: 50}
 	if r.History != nil {
 		q.Date, q.Hour = r.History.Date, r.History.Hour
 		res.Date, res.Hour = r.History.Date, &r.History.Hour
@@ -374,7 +490,7 @@ func FetchList(ctx context.Context, c *api.Client, r ListRequest) (*ListResult, 
 			if r.History != nil {
 				return nil, historyError(ctx, c, r, err)
 			}
-			return nil, api.MapError(err)
+			return nil, listNotFound(r, api.MapError(err))
 		}
 		if q.Page == 1 {
 			res.RefreshedAt = formatUnix(page.RefreshTime)
@@ -412,6 +528,20 @@ func FetchList(ctx context.Context, c *api.Client, r ListRequest) (*ListResult, 
 		return res, errs.Membership("该榜单仅对会员开放")
 	}
 	return res, nil
+}
+
+// listNotFound 在榜单不存在时说明怎样找到正确的榜单。
+func listNotFound(r ListRequest, err error) error {
+	e := errs.From(err)
+	if e == nil || e.Code != errs.CodeNotFound {
+		return err
+	}
+	if r.Node != "" {
+		e.Hint = "检查节点 ID，用 rebang nodes --find <平台名> 查询"
+	} else {
+		e.Hint = "用 rebang tabs --find <平台名> 核对 KEY 与二级 Tab；仍然没有时用 rebang nodes --find <平台名> 查节点 ID，再用 --node 查看"
+	}
+	return e
 }
 
 // heatKeys 是 extra_info 中常见的热度字段，按优先级排列。
@@ -471,10 +601,11 @@ func newListCmd(a *App) *cobra.Command {
 	var limit int
 	var brief bool
 	cmd := &cobra.Command{
-		Use:   "list --node <id> | --tab <key> [--sub-tab <key>] [--exclude <key>] [--date <日期> [--hour <整点>]] [--brief]",
+		Use:   "list --node <id> | --tab <key>[,<key>…] [--sub-tab <key>] [--exclude <key>] [--date <日期> [--hour <整点>]] [--brief]",
 		Short: "查看实时或历史榜单",
 		Example: `  rebang list --tab weibo
-  rebang list --tab github --sub-tab daily -n 10
+  rebang list --tab weibo,zhihu,baidu -n 15 --brief -o json   # 一次看多个平台
+  rebang list --tab github --sub-tab python -n 10
   rebang list --node <NODE> -o md
   rebang list --tab top --exclude douyin,bilibili
   rebang list --tab weibo --date 2026-12-20 --hour 9`,
@@ -485,6 +616,9 @@ func newListCmd(a *App) *cobra.Command {
 			}
 			if limit < 1 || limit > 500 {
 				return errs.Usage("--limit 取值范围 1~500")
+			}
+			if len(t.tabs) > 1 {
+				return listMany(cmd.Context(), a, t, limit, brief)
 			}
 			res, err := FetchList(cmd.Context(), a.Client(), t.request(limit))
 			if err != nil {
@@ -512,13 +646,7 @@ func newListCmd(a *App) *cobra.Command {
 				Rows:    rows,
 				Markdown: func() string {
 					var b strings.Builder
-					for _, it := range res.Items {
-						fmt.Fprintf(&b, "%d. %s", it.Rank, output.MDLink(it.Title, it.URL))
-						if it.Heat != "" {
-							fmt.Fprintf(&b, "（%s）", it.Heat)
-						}
-						b.WriteString("\n")
-					}
+					writeListMarkdown(&b, res)
 					if ft != "" {
 						b.WriteString("\n> " + strings.ReplaceAll(ft, "\n", "\n> ") + "\n")
 					}
@@ -531,7 +659,7 @@ func newListCmd(a *App) *cobra.Command {
 			return a.Writer().Write(r)
 		},
 	}
-	addListTargetFlags(cmd, &t)
+	addListTargetFlags(cmd, &t, fmt.Sprintf("一级 Tab 的 KEY；用逗号分隔可一次看多个平台（最多 %d 个）", maxListTabs))
 	cmd.Flags().IntVarP(&limit, "limit", "n", 30, "最多返回条数（1~500）")
 	cmd.Flags().BoolVar(&brief, "brief", false, "精简 JSON：只保留排名、标题、热度与链接，每条一行；适合一次浏览多个榜单")
 	return cmd

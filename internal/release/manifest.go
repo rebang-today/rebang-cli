@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rebang-today/rebang-cli/internal/update"
 )
@@ -23,7 +24,9 @@ type Params struct {
 	// BaseURL 是下载站地址（如 https://cli.rebang.today），安装包位于 <BaseURL>/v<Version>/。
 	BaseURL  string
 	NotesURL string
-	Now      time.Time
+	// Highlights 是更新摘要，见 Highlights 函数。
+	Highlights []string
+	Now        time.Time
 }
 
 // Build 读取 checksums.txt（格式：<sha256>  <文件名>），生成 manifest。
@@ -48,6 +51,7 @@ func Build(p Params, checksums io.Reader) (*update.Manifest, error) {
 		MinVersion: p.MinVersion,
 		ReleasedAt: p.Now.UTC().Format(time.RFC3339),
 		NotesURL:   p.NotesURL,
+		Highlights: p.Highlights,
 		Platforms:  map[string]update.Asset{},
 	}
 	sc := bufio.NewScanner(checksums)
@@ -87,4 +91,36 @@ func Platforms(m *update.Manifest) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// Highlights 从 docs/highlights.md 中读取某个版本的更新摘要：标题为“## <版本>”，每条以“- ”开头。
+// 缺少该版本、没有内容或超出客户端的显示上限时返回错误，避免发出没有摘要或被截断的提醒。
+func Highlights(r io.Reader, version string) ([]string, error) {
+	var items []string
+	in := false
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if h, ok := strings.CutPrefix(line, "## "); ok {
+			in = strings.TrimSpace(h) == version
+			continue
+		}
+		if item, ok := strings.CutPrefix(line, "- "); ok && in {
+			item = strings.TrimSpace(item)
+			if n := utf8.RuneCountInString(item); n > update.MaxHighlightRunes {
+				return nil, fmt.Errorf("版本 %s 的更新摘要有 %d 字，每条最多 %d 字: %s", version, n, update.MaxHighlightRunes, item)
+			}
+			items = append(items, item)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return nil, fmt.Errorf("没有找到版本 %s 的更新摘要，请在 docs/highlights.md 中补充", version)
+	}
+	if len(items) > update.MaxHighlights {
+		return nil, fmt.Errorf("版本 %s 的更新摘要有 %d 条，最多 %d 条", version, len(items), update.MaxHighlights)
+	}
+	return items, nil
 }

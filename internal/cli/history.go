@@ -65,7 +65,7 @@ func historyError(ctx context.Context, c *api.Client, r ListRequest, err error) 
 	default:
 		return mapped
 	}
-	access, aerr := c.HistoryAccess(ctx, r.Node, r.Tab, r.SubTab)
+	access, aerr := c.HistoryAccess(ctx, r.Node, r.Tab, r.SubTab, defaultFilter(r.Tab, r.SubTab).value)
 	if mapped.Code == errs.CodeMembershipRequired {
 		if aerr == nil && access.LockedBefore != "" {
 			return errs.Membership("非会员只能看 " + access.LockedBefore + " 起的历史榜单，更早的需要会员").WithCause(err)

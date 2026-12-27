@@ -154,7 +154,7 @@ done
 | 退出码 | 含义 | `code` 示例 |
 | --- | --- | --- |
 | 0 | 成功 | |
-| 1 | 一般错误 | `general_error`、`not_found`、`forbidden` |
+| 1 | 一般错误 | `general_error`、`not_found`、`forbidden`、`credentials_unreadable`（凭证文件存在但读不到，常见于沙箱） |
 | 2 | 参数错误 | `invalid_argument` |
 | 3 | 未登录或凭证失效 | `unauthorized` |
 | 4 | 需要会员 | `membership_required` |
@@ -188,12 +188,11 @@ Skill 分两层（源文件在 [skills/](skills/)）：
 | Skill | 作用 |
 | --- | --- |
 | `rebang` | 命令行手册：每个命令能做什么、参数、JSON 字段、退出码、按需登录，以及怎样读原文。Agent 按需读取 |
-| `rebang-briefing` | 应用：今天（或本周）有什么热点：看几个榜单，合并同一件事，读重点原文，输出几分钟能看完的速览；不需要登录 |
-| `rebang-research` | 应用：研究一个话题最近的热度与讨论：查热榜、读原文，输出带原链接的简报，需要时生成 Markdown 或 HTML 报告 |
+| `rebang-briefing` | 应用：今天（或本周）有什么热点：一次看几个榜单，合并同一件事，输出几分钟能看完的速览，也能写成直接发群的早报；不需要登录 |
+| `rebang-ideas` | 应用：从热点里找选题：公众号写什么、短视频拍什么，附切入角度与时效；不需要登录 |
+| `rebang-research` | 应用：一件事怎么回事、大家怎么看、热度涨跌、有没有负面；需要时读原文并生成 Markdown 或 HTML 报告 |
 
-rebang 提供榜单、热度和原链接，不抓取正文。文章由你的 Agent 打开并总结，它会优先使用你自己的浏览器（需要 Agent 有这类工具，例如 Claude in Chrome 扩展），这样你登录过的网站也能读到。没读全时，Agent 会说明读到多少、缺了什么、怎样能看得更全。会员可以用 `rebang summary` 作参考。
-
-后续会增加更多应用（如每日热点简报），都基于同一份手册。
+rebang 提供榜单、热度和原链接，不抓取正文。日常问题由你的 Agent 用自带的网页搜索补充事实；要报告或深入了解时，它会打开原文阅读，并优先使用你自己的浏览器（需要 Agent 有这类工具，例如 Claude in Chrome 扩展），这样你登录过的网站也能读到。没读全时，Agent 会说明读到多少、缺了什么、怎样能看得更全。会员可以用 `rebang summary` 作参考。
 
 最简单的方式是把上面那句话发给 Agent，它会读取[安装指南](site/install.md)完成安装与验证。也可以自己安装：
 
@@ -215,7 +214,7 @@ npx skills add rebang-today/rebang-cli -g
 
 Claude Code 插件市场：`/plugin marketplace add rebang-today/rebang-cli`，再 `/plugin install rebang@rebang-today`。
 
-Agent 通过 JSON 调用时，如果有新版本或已安装的 Skill 与程序版本不一致，结果的顶层对象会附带 `_notice` 字段（`update`、`skill` 各带一条建议命令），Skill 会让 Agent 在完成任务后提醒你，不会自行升级。设置 `REBANG_NO_NOTICE=1` 可关闭。
+Agent 通过 JSON 调用时，如果有新版本或已安装的 Skill 与程序版本不一致，结果的顶层对象会附带 `_notice` 字段（`update`、`skill` 各带一条建议命令，`update` 还带有更新摘要），Skill 会让 Agent 在完成任务后问你是否要升级，同意后才会执行。设置 `REBANG_NO_NOTICE=1` 可关闭。
 
 ## 配置
 
@@ -235,7 +234,7 @@ theme = "auto"            # auto、dark、light
 | `REBANG_TOKEN` | 访问凭证，优先于本地登录 |
 | `REBANG_CONFIG_DIR` | 配置目录 |
 | `REBANG_API_BASE` | 接口地址，用于本地联调 |
-| `REBANG_NO_NOTICE` | 设为 `1` 时 JSON 结果不附带 `_notice` 版本提醒 |
+| `REBANG_NO_NOTICE` | 设为 `1` 时关闭版本提醒（JSON 的 `_notice` 与终端提示） |
 
 ## 升级
 
@@ -244,7 +243,7 @@ rebang update           # 升级到最新版本
 rebang update --check   # 只检查
 ```
 
-升级包下载后会校验 sha256 与 minisign 签名。通过 Homebrew 安装的请使用 `brew upgrade rebang`。交互界面每天最多检查一次新版本并在状态栏提示；JSON 输出也共用这个每天一次的检查（最多等 1.5 秒，失败静默），发现新版本时只在结果的 `_notice` 字段中提示，不输出其他内容。
+升级包下载后会校验 sha256 与 minisign 签名。通过 Homebrew 安装的请使用 `brew upgrade rebang`。交互界面每天最多检查一次新版本并在状态栏提示；JSON 输出也共用这个每天一次的检查（最多等 1.5 秒，失败静默），发现新版本时只在结果的 `_notice` 字段中提示，不输出其他内容；在终端中运行命令时，成功后在标准错误提示，每天最多一次，不影响管道与脚本。
 
 ## 开发
 

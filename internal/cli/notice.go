@@ -3,9 +3,13 @@ package cli
 import (
 	"context"
 	"os"
+	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/rebang-today/rebang-cli/internal/buildinfo"
+	"github.com/rebang-today/rebang-cli/internal/output"
 	"github.com/rebang-today/rebang-cli/internal/skill"
 	"github.com/rebang-today/rebang-cli/internal/update"
 )
@@ -24,9 +28,10 @@ type Notice struct {
 
 // UpdateNotice 表示有新版本。
 type UpdateNotice struct {
-	Current string `json:"current"`
-	Latest  string `json:"latest"`
-	Command string `json:"command"`
+	Current    string   `json:"current"`
+	Latest     string   `json:"latest"`
+	Highlights []string `json:"highlights,omitempty"`
+	Command    string   `json:"command"`
 }
 
 // SkillNotice 表示本机已安装的 Agent Skill 与程序版本不一致。
@@ -49,12 +54,7 @@ func (a *App) Notice() *Notice {
 	if a.noNotice || os.Getenv(EnvNoNotice) == "1" || update.IsDev(buildinfo.Version) {
 		return nil
 	}
-	n := &Notice{}
-	ctx, cancel := context.WithTimeout(context.Background(), noticeCheckTimeout)
-	defer cancel()
-	if m, err := update.CheckDaily(ctx, a.Config.Manifest(), buildinfo.Version, a.Now()); err == nil && m != nil {
-		n.Update = &UpdateNotice{Current: buildinfo.Version, Latest: m.Version, Command: "rebang update"}
-	}
+	n := &Notice{Update: a.checkUpdate(context.Background())}
 	if home, err := homeDir(); err == nil {
 		for _, ag := range skill.KnownAgents(home) {
 			st := skill.StatusOf(ag, buildinfo.Version)
@@ -72,4 +72,42 @@ func (a *App) Notice() *Notice {
 	}
 	a.notice.n = n
 	return n
+}
+
+// checkUpdate 返回新版本信息，没有新版本、检查失败或超时时返回 nil。
+func (a *App) checkUpdate(ctx context.Context) *UpdateNotice {
+	ctx, cancel := context.WithTimeout(ctx, noticeCheckTimeout)
+	defer cancel()
+	m, err := update.CheckDaily(ctx, a.Config.Manifest(), buildinfo.Version, a.Now())
+	if err != nil || m == nil {
+		return nil
+	}
+	return &UpdateNotice{Current: buildinfo.Version, Latest: m.Version, Highlights: m.Highlights, Command: updateCommand()}
+}
+
+// updateCommand 返回适合当前安装方式的升级命令。
+func updateCommand() string {
+	if exe, err := Executable(); err == nil && update.ManagedBy(exe) == "homebrew" {
+		return "brew upgrade rebang"
+	}
+	return "rebang update"
+}
+
+// remindUpdate 在终端命令成功结束后向标准错误提示新版本，每天最多一次（D-50）。
+// 标准输出或标准错误不是终端、JSON 输出、交互界面以及维护类命令都不提示。
+func (a *App) remindUpdate(ctx context.Context, cmd *cobra.Command) {
+	// format 为空说明没有真正运行命令（如 --help、--version）。
+	if !a.StdoutTTY || !a.StderrTTY || a.format == "" || a.format == output.JSON ||
+		!cmd.HasParent() || exempt(cmd) || os.Getenv(EnvNoNotice) == "1" || update.IsDev(buildinfo.Version) {
+		return
+	}
+	u := a.checkUpdate(ctx)
+	if u == nil || !update.RemindDaily(a.Now()) {
+		return
+	}
+	t := a.ErrTheme()
+	a.Info("\n%s%s%s\n", t.Dim.Render("新版本 "+u.Latest+" 可用（当前 "+u.Current+"），运行 "), t.Accent.Render(u.Command), t.Dim.Render(" 升级"))
+	if len(u.Highlights) > 0 {
+		a.Info("%s\n", t.Dim.Render("更新内容："+strings.Join(u.Highlights, "；")))
+	}
 }

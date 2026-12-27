@@ -2,6 +2,10 @@ package cli
 
 import (
 	"fmt"
+	"net/url"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/rebang-today/rebang-cli/internal/api"
 )
@@ -43,14 +47,49 @@ func listMemberTip(a *api.ContentAccess, web string) *MemberTip {
 	}
 }
 
-// BriefListItem 是 list --brief 的条目：只保留挑选与打开原文需要的字段。
+// readableURL 把链接中百分号编码的汉字还原，其余编码保持原样，因此链接含义不变，也能直接放进 Markdown。
+// 微博、百度的链接里带着整个标题，编码后的长度是原文的三倍，会占用 Agent 大量上下文。
+func readableURL(s string) string {
+	if !strings.Contains(s, "%") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if r, n := escapedHan(s[i:]); n > 0 {
+			b.WriteRune(r)
+			i += n
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
+// escapedHan 识别开头的一个编码汉字（%E4%BD%A0），返回该字与占用的长度；不是时长度为 0。
+func escapedHan(s string) (rune, int) {
+	for n := 9; n <= 12; n += 3 {
+		if len(s) < n || strings.Count(s[:n], "%") != n/3 {
+			return 0, 0
+		}
+		raw, err := url.PathUnescape(s[:n])
+		if err != nil {
+			return 0, 0
+		}
+		if r, size := utf8.DecodeRuneInString(raw); size == len(raw) && unicode.Is(unicode.Han, r) {
+			return r, n
+		}
+	}
+	return 0, 0
+}
+
+// BriefListItem 是 list --brief 的条目：只保留挑选与引用需要的字段，链接只留一个。
 type BriefListItem struct {
-	Rank      int    `json:"rank"`
-	Title     string `json:"title"`
-	Heat      string `json:"heat,omitempty"`
-	Label     string `json:"label,omitempty"`
-	URL       string `json:"url"`
-	MobileURL string `json:"mobile_url,omitempty"`
+	Rank  int    `json:"rank"`
+	Title string `json:"title"`
+	Heat  string `json:"heat,omitempty"`
+	Label string `json:"label,omitempty"`
+	URL   string `json:"url"`
 }
 
 // BriefListResult 是 list --brief 的 JSON 输出，除条目外与 ListResult 相同。
@@ -61,17 +100,22 @@ type BriefListResult struct {
 
 func briefList(res *ListResult) *BriefListResult {
 	out := &BriefListResult{ListResult: *res, Items: make([]BriefListItem, 0, len(res.Items))}
+	// 快照 ID 很长，只用于翻页，精简输出中没有用处。
+	out.SnapshotID = ""
+	// 实时榜单的这两个时间与 refreshed_at 几乎相同，只在看历史时有用。
+	if out.Date == "" {
+		out.CheckedAt, out.NextRefreshAt = "", ""
+	}
 	for _, it := range res.Items {
-		out.Items = append(out.Items, BriefListItem{Rank: it.Rank, Title: it.Title, Heat: it.Heat, Label: it.Label, URL: it.URL, MobileURL: it.MobileURL})
+		out.Items = append(out.Items, BriefListItem{Rank: it.Rank, Title: it.Title, Heat: it.Heat, Label: it.Label, URL: readableURL(it.URL)})
 	}
 	return out
 }
 
 // BriefSource 是同一标题在某个来源的链接。
 type BriefSource struct {
-	Name      string `json:"name"`
-	URL       string `json:"url"`
-	MobileURL string `json:"mobile_url,omitempty"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 
 // BriefSearchItem 是 search --brief 的条目：标题完全相同的结果合并成一条。
@@ -97,7 +141,7 @@ func briefSearch(res *SearchResult) *BriefSearchResult {
 		if name == "" {
 			name = it.Source
 		}
-		src := BriefSource{Name: name, URL: it.URL, MobileURL: it.MobileURL}
+		src := BriefSource{Name: name, URL: readableURL(it.URL)}
 		i, seen := index[it.Title]
 		if !seen {
 			index[it.Title] = len(out.Items)

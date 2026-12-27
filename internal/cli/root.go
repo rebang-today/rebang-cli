@@ -4,6 +4,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rebang-today/rebang-cli/internal/buildinfo"
+	"github.com/rebang-today/rebang-cli/internal/credentials"
 	"github.com/rebang-today/rebang-cli/internal/errs"
 	"github.com/rebang-today/rebang-cli/internal/output"
 	"github.com/rebang-today/rebang-cli/internal/update"
@@ -30,7 +31,7 @@ func NewRootCmd(a *App) *cobra.Command {
 
 热榜不需要登录；搜索、AI 总结、我的关注、历史榜单等功能需要时再登录。
 JSON 输出时，有新版本或已安装的 Agent Skill 版本不一致会在结果中附带 _notice 字段，
-设置 REBANG_NO_NOTICE=1 可关闭。`,
+在终端中使用时每天最多提示一次新版本。设置 REBANG_NO_NOTICE=1 可关闭。`,
 		Example: `  rebang                         进入交互界面
   rebang auth login              可选：登录后使用搜索、历史榜单、AI 总结与关注
   rebang menus                   查看菜单
@@ -92,10 +93,19 @@ func exempt(cmd *cobra.Command) bool {
 	return false
 }
 
+// notLoggedIn 在没有拿到 Token 时说明原因：读不到凭证文件与没有登录分开报告，
+// 否则 Agent 会在沙箱里误以为用户没有登录。
+func notLoggedIn() error {
+	if err := credentials.Check(); err != nil {
+		return errs.CredentialsUnreadable(err)
+	}
+	return errs.Unauthorized("尚未登录")
+}
+
 // requireLogin 在没有任何凭证时直接返回退出码 3，避免无意义的请求。
 func requireLogin() error {
 	if tok, _ := tokenNow(); tok == "" {
-		return errs.Unauthorized("尚未登录")
+		return notLoggedIn()
 	}
 	return nil
 }

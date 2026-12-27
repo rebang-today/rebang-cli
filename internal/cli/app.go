@@ -163,8 +163,9 @@ func ExecuteContext(ctx context.Context, a *App, args []string) int {
 	root.SetIn(a.Stdin)
 	root.SetOut(a.Stdout)
 	root.SetErr(a.Stderr)
-	err := root.ExecuteContext(ctx)
+	cmd, err := root.ExecuteContextC(ctx)
 	if err == nil {
+		a.remindUpdate(ctx, cmd)
 		return errs.ExitOK
 	}
 	if errors.Is(err, context.Canceled) {

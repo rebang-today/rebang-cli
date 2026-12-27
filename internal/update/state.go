@@ -16,6 +16,9 @@ type State struct {
 	LastCheck     time.Time `json:"last_check"`
 	LatestVersion string    `json:"latest_version,omitempty"`
 	MinVersion    string    `json:"min_version,omitempty"`
+	Highlights    []string  `json:"highlights,omitempty"`
+	// LastReminded 是最近一次在终端提示升级的时间。
+	LastReminded time.Time `json:"last_reminded,omitzero"`
 }
 
 const stateFile = "state.json"
@@ -47,7 +50,20 @@ func SaveState(s State) error {
 
 // Record 用新拿到的 manifest 更新状态。
 func Record(m *Manifest, now time.Time) {
-	_ = SaveState(State{LastCheck: now.UTC(), LatestVersion: m.Version, MinVersion: m.MinVersion})
+	s := LoadState()
+	s.LastCheck, s.LatestVersion, s.MinVersion, s.Highlights = now.UTC(), m.Version, m.MinVersion, m.Highlights
+	_ = SaveState(s)
+}
+
+// RemindDaily 判断现在是否应在终端提示升级，每天最多一次；返回 true 时已记录本次提示。
+// 记录失败时不提示，避免每条命令都重复。
+func RemindDaily(now time.Time) bool {
+	s := LoadState()
+	if !s.LastReminded.IsZero() && now.Sub(s.LastReminded) < 24*time.Hour {
+		return false
+	}
+	s.LastReminded = now.UTC()
+	return SaveState(s) == nil
 }
 
 // EnforceMinVersion 依据最近一次检查结果，版本低于 min_version 时拒绝执行（退出码 7）。
@@ -69,7 +85,7 @@ func UpgradeRequired(current, min string) error {
 		"当前版本 "+current+" 已不再受支持，最低要求 "+min, "运行 rebang update 升级")
 }
 
-// CheckDaily 每天最多联网检查一次，有新版本时返回 manifest，否则返回 nil。供交互界面使用。
+// CheckDaily 每天最多联网检查一次，有新版本时返回 manifest，否则返回 nil。
 func CheckDaily(ctx context.Context, manifestURL, current string, now time.Time) (*Manifest, error) {
 	if IsDev(current) {
 		return nil, nil
@@ -77,7 +93,7 @@ func CheckDaily(ctx context.Context, manifestURL, current string, now time.Time)
 	s := LoadState()
 	if !s.LastCheck.IsZero() && now.Sub(s.LastCheck) < 24*time.Hour {
 		if s.LatestVersion != "" && Compare(s.LatestVersion, current) > 0 {
-			return &Manifest{Version: s.LatestVersion, MinVersion: s.MinVersion}, nil
+			return &Manifest{Version: s.LatestVersion, MinVersion: s.MinVersion, Highlights: s.Highlights}, nil
 		}
 		return nil, nil
 	}

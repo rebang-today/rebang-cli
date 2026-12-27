@@ -31,7 +31,7 @@ $ rebang --help
 
 热榜不需要登录；搜索、AI 总结、我的关注、历史榜单等功能需要时再登录。
 JSON 输出时，有新版本或已安装的 Agent Skill 版本不一致会在结果中附带 _notice 字段，
-设置 REBANG_NO_NOTICE=1 可关闭。
+在终端中使用时每天最多提示一次新版本。设置 REBANG_NO_NOTICE=1 可关闭。
 
 用法：
   rebang [参数]
@@ -77,11 +77,12 @@ $ rebang list --help
 查看实时或历史榜单
 
 用法：
-  rebang list --node <id> | --tab <key> [--sub-tab <key>] [--exclude <key>] [--date <日期> [--hour <整点>]] [--brief] [参数]
+  rebang list --node <id> | --tab <key>[,<key>…] [--sub-tab <key>] [--exclude <key>] [--date <日期> [--hour <整点>]] [--brief] [参数]
 
 示例：
   rebang list --tab weibo
-  rebang list --tab github --sub-tab daily -n 10
+  rebang list --tab weibo,zhihu,baidu -n 15 --brief -o json   # 一次看多个平台
+  rebang list --tab github --sub-tab python -n 10
   rebang list --node <NODE> -o md
   rebang list --tab top --exclude douyin,bilibili
   rebang list --tab weibo --date 2026-12-20 --hour 9
@@ -95,7 +96,7 @@ $ rebang list --help
   -n, --limit int         最多返回条数（1~500）（默认 30）
       --node string       节点 ID（rebang nodes 查看）
       --sub-tab string    二级 Tab 的 KEY
-      --tab string        一级 Tab 的 KEY
+      --tab string        一级 Tab 的 KEY；用逗号分隔可一次看多个平台（最多 8 个）
 
 全局参数：
   -o, --output string   输出格式：json、md、table（默认终端 table，管道 json）

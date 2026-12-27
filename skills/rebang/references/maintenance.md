@@ -26,7 +26,7 @@ rebang update                   # 升级（用户同意后）
 
 升级会校验 sha256 与 minisign 签名，并同步已安装的 skill。通过 Homebrew 安装时改用 `brew upgrade rebang`。
 
-JSON：`current_version`、`latest_version`、`min_version`、`updated`、`check_only`、`notes_url`、`skills_updated`。
+JSON：`current_version`、`latest_version`、`min_version`、`updated`、`check_only`、`notes_url`、`highlights`（更新摘要，可能没有）、`skills_updated`。
 
 ## rebang skill
 
@@ -52,6 +52,6 @@ rebang skill uninstall
 | 变量 | 说明 |
 | --- | --- |
 | `REBANG_TOKEN` | 访问凭证，优先于本地登录 |
-| `REBANG_NO_NOTICE` | 设为 `1` 时 JSON 结果不附带 `_notice` |
+| `REBANG_NO_NOTICE` | 设为 `1` 时 JSON 结果不附带 `_notice`，终端也不提示新版本 |
 | `REBANG_CONFIG_DIR` | 配置目录 |
 | `REBANG_API_BASE` | 接口地址，仅用于开发联调 |
