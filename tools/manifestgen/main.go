@@ -32,14 +32,17 @@ func main() {
 	p.MinVersion = strings.TrimPrefix(p.MinVersion, "v")
 	p.Now = time.Now()
 
-	hf, err := os.Open(highlights)
-	if err != nil {
-		fail(err)
-	}
-	p.Highlights, err = release.Highlights(hf, p.Version)
-	hf.Close()
-	if err != nil {
-		fail(err)
+	// 带“-”的预发布与快照版本不更新线上 manifest，试生成时不要求更新摘要。
+	if check || !strings.Contains(p.Version, "-") {
+		hf, err := os.Open(highlights)
+		if err != nil {
+			fail(err)
+		}
+		p.Highlights, err = release.Highlights(hf, p.Version)
+		hf.Close()
+		if err != nil {
+			fail(err)
+		}
 	}
 	if check {
 		return
