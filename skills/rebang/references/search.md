@@ -49,3 +49,4 @@ JSON：
 - 一个主体多试几种叫法：中文名、英文名、简称、相关人物或产品。例如“英伟达”“NVIDIA”“黄仁勋”。
 - 结果可能包含同名或顺带提及的无关条目，引用前检查标题与 `snippet` 是否真的在讲这件事。
 - 研究一个话题的舆论用 `rebang-research` skill；只想知道今天有什么热点用 `rebang-briefing`，不需要搜索。
+- 只想知道上过几次榜、在涨还是在跌，用 `rebang trend`，见 [trend.md](trend.md)。

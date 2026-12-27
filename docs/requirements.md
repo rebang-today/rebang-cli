@@ -82,8 +82,9 @@
   | `nodes --menu <id> \| --tab <id> \| --find <平台名>` | 节点列表（见 D-68） |
   | `list --node <id> \| --tab <key>[,<key>…]` | 榜单（一次看多个平台见 D-78；综合热榜可 `--exclude` 排除来源，见 D-69；加 `--date`、`--hour` 看历史，见 D-35；`--brief` 见 D-74） |
   | `search <关键词> [--days N] [--source … \| --exclude …] [--sort …] [--limit N] [--brief]` | 搜索（见 D-69、D-74） |
+  | `trend <关键词> [--days N] [--tab …] [--limit N]` | 话题的上榜次数与名次走势（需要登录，见 D-81） |
   | `summary <item_key>` | 条目的 AI 总结（需要登录，见 D-26） |
-  | `following` | 我的关注 |
+  | `following [--brief]` | 我的关注（`--brief` 见 D-74） |
   | `open <条目>` | 用浏览器打开 |
   | `skill install \| uninstall \| status` | 管理 Agent Skill |
   | `update` | 升级 |
@@ -134,7 +135,7 @@
   1. `rebang`：命令行手册。`SKILL.md` 为入口（调用约定、退出码、能力与权限、命令路由），细节按主题放在 `references/`（browse、search、reading、summary、account、maintenance），Agent 按需读取。`TestSkillManualCoversCommands` 保证手册覆盖全部命令与参数。
   2. `rebang-*`：应用 skill，描述如何把命令组合成一件完整的事以及输出格式，命令细节一律引用手册。以 `rebang-` 开头的目录自动编译进程序，并与手册作为一组安装、同步、卸载。
 - **D-62 研究应用 `rebang-research`**：回答“怎么回事、怎么看、什么时候上的热搜、涨还是跌、有没有负面”。
-  1. 默认给短答案：最多 3 个关键词调用 `rebang search`（默认近 3 天，不先查会员身份），剔除无关结果并归并同一件事，再用 Agent 自己的网页搜索补充事实与观点（D-72）。涨跌用当前榜单与 2~4 个历史整点的名次比较，没有可比的名次时说看不出。
+  1. 默认给短答案：最多 3 个关键词调用 `rebang search`（默认近 3 天，不先查会员身份），剔除无关结果并归并同一件事，再用 Agent 自己的网页搜索补充事实与观点（D-72）。涨跌与上榜次数用 `rebang trend`（D-81），没有可比的名次时说看不出。
   2. 用户要报告或深入分析时才扩大范围，读 5~10 篇原文（转载只算一个来源），按 `references/report.md` 生成 Markdown 或单文件 HTML 报告，保存在本机。
   3. 退出码 4 退回近 3 天并说明；退出码 3 改用实时榜单与网页搜索完成，不得编造。
 - **D-63 JSON 版本提醒**：JSON 输出时，若每天一次的检查发现新版本，或本机已安装的 skill（`~/.claude`、`~/.codex`、`~/.agents`、`~/.cursor`、`~/.gemini` 下由 rebang 安装的）与程序版本不一致，在结果的顶层对象末尾附加 `_notice`：`{"update":{"current","latest","highlights","command":"rebang update"},"skill":{"installed","expected","dirs","command":"rebang skill install"}}`，没有的部分省略，都没有时不出现该字段。结果不是对象时不附加；`rebang update` 自身不附加；开发版不检查；`REBANG_NO_NOTICE=1` 关闭。通过 Homebrew 安装时 `update.command` 为 `brew upgrade rebang`。`highlights` 是最新版本的更新摘要，客户端会清理控制字符并限制长度。skill 要求 Agent 先完成任务，最后说明更新内容并询问是否帮忙升级，每个会话最多问一次，用户同意后才执行，不得自行升级或重装。
@@ -144,16 +145,18 @@
 - **D-67 其他安装渠道**：同一个 `skills/` 目录也支持 `npx skills add rebang-today/rebang-cli -g`，以及 Claude Code 插件市场（仓库根目录 `.claude-plugin/`：`/plugin marketplace add rebang-today/rebang-cli`，`/plugin install rebang@rebang-today`）。这些方式不随 `rebang update` 自动同步，由各自的工具更新。
 - **D-68 查平台**：`tabs --find <平台名>` 与 `nodes --find <平台名>` 在全部菜单中按名称或 KEY 查找，忽略大小写与空格，内置少量常见别名（如“B站”→哔哩哔哩），找不到时退出码 1。`tabs --all` 列出全部 Tab，按 KEY 去重，`menus` 字段为所属菜单。这些参数与 `--menu` 互斥。
 - **D-72 正文由用户的 Agent 读取**：rebang 只提供榜单、热度、时间与原链接，不抓取文章正文，也不在命令里做总结。日常问题由 Agent 用自带的网页搜索补充事实，不逐条打开原文；用户要报告或深入分析、搜索说不清或互相矛盾、需要引用原话，或没有搜索工具时才读原文（`skills/rebang/references/reading.md`）：优先用能操作用户真实浏览器的工具（有登录状态），其次是 Agent 内置的浏览器，最后才是直接抓取。没读全时不中断任务，在结果中说明选了几篇、读到几篇、缺了什么与原因，并按原因建议怎样能看得更全（登录网站、接上浏览器工具等），用户处理后只重读缺的部分。优先打开 `mobile_url`（`--brief` 不含，用 `open --mobile --print` 或去掉 `--brief` 取得）：微博移动版不登录就能看，部分媒体的移动版不执行脚本也有正文。选链接时优先文章页，其次问答与讨论页；搜索结果页与视频通常没有正文，换同一事件的其他链接。只读不操作账号，不代填密码，不绕过验证码、付费墙与反爬。`rebang summary`（D-26）保留，仅作为会员在读不到原文时的参考，应用 skill 不依赖它。
-- **D-73 结尾的受限提示与数据来源**：用到 rebang 数据的回答，由 skill 要求 Agent 在结尾加两行：受限提示（例如“本次搜索范围是最近 3 天，开通热榜会员后可放宽到近一年”，链接到 https://rebang.today/pricing ）与数据来源（直接写出地址“数据来源：今日热榜 https://rebang.today”，终端里也看得到）。受限提示只在命令返回 `member_tip`（见 D-75）或退出码 4 时出现，内容照抄命令返回，同一项限制一次对话只提示一次，不催促、不写价格；数据来源每次都写。生成的报告文件只写数据来源，不写会员提示。规则集中在 `skills/rebang/SKILL.md` 的“回答的结尾”，应用 skill 引用它。
-- **D-74 精简输出 `--brief`**：`list` 与 `search` 的 JSON 供 Agent 一次浏览大量条目，减少上下文占用。`list` 条目只保留 `rank`、`title`、`heat`、`label`、`url`；`search` 合并标题完全相同的结果，保留 `title`、`first_seen_at`、`last_seen_at` 与 `sources[]`（`name`、`url`）。链接中的汉字还原为原文，其余编码不变；不含 `mobile_url` 与 `snapshot_id`。不缩进，每个条目一行。榜单时间、受限信息等顶层字段不省略，`total` 与 `--limit` 仍按合并前计算。不影响 table 与 md。
+- **D-73 结尾的受限提示与数据来源**：用到 rebang 数据的回答，由 skill 要求 Agent 在结尾加两行：受限提示（例如“本次搜索范围是最近 3 天，开通热榜会员后可放宽到近一年”，链接到 https://rebang.today/pricing ）与数据来源（直接写出地址“数据来源：今日热榜 https://rebang.today”，终端里也看得到）。受限提示只在命令返回 `member_tip`（见 D-75）或退出码 4 时出现，内容照抄命令返回，同一项限制一次对话只提示一次，不催促、不写价格；数据来源一次对话只在第一次用到热榜数据的回答里写，避免连续追问时像广告。生成的报告文件只写数据来源，不写会员提示。规则集中在 `skills/rebang/SKILL.md` 的“回答的结尾”，应用 skill 引用它。
+- **D-74 精简输出 `--brief`**：`list` 与 `search` 的 JSON 供 Agent 一次浏览大量条目，减少上下文占用。`list` 条目只保留 `rank`、`title`、`heat`、`label`、`url`；`search` 合并标题完全相同的结果，保留 `title`、`first_seen_at`、`last_seen_at` 与 `sources[]`（`name`、`url`）。链接中的汉字还原为原文，其余编码不变；不含 `mobile_url` 与 `snapshot_id`。不缩进，每个条目一行。榜单时间、受限信息等顶层字段不省略，`total` 与 `--limit` 仍按合并前计算。不影响 table 与 md。`following --brief` 只保留节点的 `node_id`、`name`、`subtitle` 与 Tab 的 `key`、`name`。
 - **D-75 会员提示 `member_tip`**：结果因为不是会员而变少时，JSON 顶层附加 `member_tip`（`message`、`url`），md 与 table 在末尾显示。搜索以服务端 `/v1/item/search` 返回的 `range`（实际起止日期、`max_days`、`member_days`）为准，用满非会员天数才提示；榜单以 `content_access` 的预览状态为准。客户端与 skill 都不写死天数，服务端不返回 `range` 时不提示。
 - **D-76 速览与选题应用**：
   - `rebang-briefing` 回答“今天有什么热点”：一条命令看 3~4 个实时榜单（不需要登录），由 Agent 合并同一件事，选 8 条左右、重点 3~5 条，用网页搜索补上事实，其余只列标题与链接。用户要发群时给不含 Markdown 的纯文本。不使用服务端的热点聚合。各平台热度值不可比，排序看出现的榜单数与名次。定时运行由用户的 Agent 自己安排，rebang 不提供。
   - `rebang-ideas` 回答“写什么、拍什么”：从实时榜单中按热度、有话可说、做得到、来得及四项筛选，默认 5 个，每个给出标题、热点依据、切入角度（短视频为拍法）与时效。
 - **D-77 装了 skill 不能比不装更差**：以同一个 Agent 不装 skill 时的回答为基准，耗时与内容都不能更差。做法：热榜提供名次、热度、时间与链接，事实用 Agent 自带的网页搜索补充；日常问题 3~5 步答完；应用 skill 可单独使用，不要求先读手册、查版本或账号；回答先给结论。修改 skill 后用真实问题对比验证。过去某天的名次、上榜时间与次数只能来自命令，没有登录时直接说明查不到，不用网页搜索的说法代替。
-- **D-78 多平台榜单**：`list --tab a,b,c` 依次取多个平台（最多 8 个，不并发，避免触发限流），JSON 为 `lists[]`，顺序与参数一致；个别平台失败时该项为 `{tab, error}`，其余照常返回，全部失败时返回第一个错误。不能与 `--sub-tab`、`--exclude` 同用。
+- **D-78 多平台榜单**：`list --tab a,b,c` 依次取多个平台（最多 8 个，不并发，避免触发限流），JSON 为 `lists[]`，顺序与参数一致；个别平台失败时该项为 `{tab, error}`，其余照常返回，全部失败时返回第一个错误。不能与 `--sub-tab`、`--exclude` 同用。`--sub-tab` 对每个平台都生效（用于一次看几个综合热榜的周榜），没有该二级 Tab 的平台按单个平台失败处理；`--exclude` 不能与多个平台同用。
 - **D-79 默认筛选**：GitHub、京东、什么值得买等榜单必须带筛选条件才有数据，客户端自动使用与网站相同的默认筛选，并在 `period` 中说明时间范围（如“今日”“近 2 小时”）。
 - **D-80 凭证读取失败**：凭证文件存在但无法读取时，报告 `credentials_unreadable`（退出码 1），不当作未登录，避免 Agent 在沙箱中误导用户重新登录。不需要登录的命令照常可用。
+- **D-81 话题走势 `trend`**：上榜次数与名次涨跌由命令算好，不让 Agent 自己取多个整点比较（容易漏掉刚过去的高点，把回落说成上涨）。次数：搜索结果按相关度排序，只统计标题含全部关键词的条目，同一平台同一标题算一次；末尾连续没有命中即停止翻页，最多读取 200 条，没有读完时 `complete` 为 `false`，次数只是下限。走势：比较当前与 4 个历史整点的前 50 名（最近两个整点必取，离现在不到半小时的整点不取）；未指定 `--tab` 时从大众榜单中选最多 3 个最近仍在榜的平台。`direction` 只看最近两个整点的变化，相差不超过 1 名算持平。某个时间没有取到时列入 `failed_times`，不当作不在榜；单个平台失败不影响其余结果。请求按固定间隔发出，避免触发限流；仍被限流的请求稍等后再取一次。
+- **D-82 自动触发的边界**：skill 由 Agent 按描述自动调用，不要求用户点名。只在问题涉及热榜、热搜、热度、网友反应、舆论，或用户要跟热点时触发；只问某人某公司近况、泛泛的观点讨论、行业分析、产品对比、账号定位、按给定主题写作时不触发，由 Agent 按平常的方式回答。修改 `description` 后要同时验证该触发与不该触发的问题。暂不提供“只在点名时使用”的开关，等有用户反馈再加。
 
 - **D-69 搜索与来源筛选**：服务端规则见服务端 docs/access-quota.md，客户端不重复判断会员。
   - 搜索需要登录。非会员可搜近 1~3 天（`--days 1~3`，默认 3；2 天以自定义日期请求，服务端校验落在近 3 天内），可用 `--source` 限定来源、`--exclude` 排除来源（两者互斥）、`--sort` 排序；更早的时间需要会员，退出码 4，提示说明非会员只能用 1~3。

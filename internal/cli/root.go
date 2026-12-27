@@ -75,7 +75,7 @@ JSON 输出时，有新版本或已安装的 Agent Skill 版本不一致会在�
 			root.AddCommand(c)
 		}
 	}
-	add("query", newMenusCmd(a), newTabsCmd(a), newNodesCmd(a), newListCmd(a), newSearchCmd(a), newSummaryCmd(a), newFollowingCmd(a), newOpenCmd(a))
+	add("query", newMenusCmd(a), newTabsCmd(a), newNodesCmd(a), newListCmd(a), newSearchCmd(a), newTrendCmd(a), newSummaryCmd(a), newFollowingCmd(a), newOpenCmd(a))
 	add("account", newAuthCmd(a), newAccountCmd(a))
 	add("tool", newSkillCmd(a), newUpdateCmd(a), newDoctorCmd(a), newVersionCmd(a))
 	localizeHelp(root)

@@ -38,11 +38,21 @@ func TestListMany(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "## weibo\n\n1. ") || !strings.Contains(out, "## zhihu\n\n1. ") {
 		t.Fatal(out)
 	}
+	// 二级 Tab 对每个平台都生效。
+	before := len(h.api.requests)
+	out, stderr, code = h.run(false, "list", "--tab", "top-tech,top-fin", "--sub-tab", "weekly", "-n", "1", "--brief")
+	if code != 0 || strings.Count(out, `"sub_tab":"weekly"`) != 2 {
+		t.Fatalf("%s %s", out, stderr)
+	}
+	for _, r := range h.api.requests[before:] {
+		if got := r.URL.Query().Get("sub_tab"); got != "weekly" {
+			t.Errorf("%s 的 sub_tab 为 %q", r.URL, got)
+		}
+	}
 	if _, stderr, code := h.run(false, "list", "--tab", "missing,missing"); code != errs.ExitGeneral || !strings.Contains(stderr, errs.CodeNotFound) {
 		t.Fatalf("%d %s", code, stderr)
 	}
 	for _, args := range [][]string{
-		{"list", "--tab", "weibo,zhihu", "--sub-tab", "daily"},
 		{"list", "--tab", "top,top-tech", "--exclude", "weibo"},
 		{"list", "--tab", "a,b,c,d,e,f,g,h,i"},
 		{"open", "1", "--tab", "weibo,zhihu", "--print"},

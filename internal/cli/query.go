@@ -396,8 +396,8 @@ func (t *listTarget) validate(now time.Time) error {
 	if len(t.tabs) > maxListTabs {
 		return errs.Usage("--tab 一次最多 %d 个平台", maxListTabs)
 	}
-	if len(t.tabs) > 1 && (t.subTab != "" || len(t.exclude) > 0) {
-		return errs.Usage("一次看多个平台时不能使用 --sub-tab 与 --exclude")
+	if len(t.tabs) > 1 && len(t.exclude) > 0 {
+		return errs.Usage("一次看多个平台时不能使用 --exclude")
 	}
 	if t.subTab != "" && t.tab == "" {
 		return errs.Usage("--sub-tab 需要配合 --tab 使用")
@@ -425,7 +425,7 @@ func (t *listTarget) validate(now time.Time) error {
 func addListTargetFlags(cmd *cobra.Command, t *listTarget, tabUsage string) {
 	cmd.Flags().StringVar(&t.node, "node", "", "节点 ID（rebang nodes 查看）")
 	cmd.Flags().StringVar(&t.tab, "tab", "", tabUsage)
-	cmd.Flags().StringVar(&t.subTab, "sub-tab", "", "二级 Tab 的 KEY")
+	cmd.Flags().StringVar(&t.subTab, "sub-tab", "", "二级 Tab 的 KEY；一次看多个平台时对每个平台都生效")
 	cmd.Flags().StringSliceVar(&t.exclude, "exclude", nil, "综合热榜排除的来源（Tab KEY），可重复或用逗号分隔；需要登录")
 	cmd.Flags().StringVar(&t.date, "date", "", "查看历史榜单的日期 YYYY-MM-DD（北京时间）；需要登录")
 	cmd.Flags().StringVar(&t.hour, "hour", "", "历史榜单的整点 0~23，省略时今天取最近整点、过去的日期取 23 点")
@@ -439,6 +439,8 @@ type ListRequest struct {
 	// History 不为 nil 时查看该整点的历史榜单（需登录）。
 	History *HistoryHour
 	Limit   int
+	// noSubTab 表示已经确认该 Tab 没有二级 Tab，不必再查一次。
+	noSubTab bool
 }
 
 // tabFilter 是必须带筛选才能查看的榜单的默认筛选。
@@ -465,7 +467,7 @@ func defaultFilter(tab, subTab string) tabFilter {
 // 只给出有二级 Tab 的一级 Tab 时，默认使用第一个二级 Tab。
 func FetchList(ctx context.Context, c *api.Client, r ListRequest) (*ListResult, error) {
 	limit := r.Limit
-	if r.Tab != "" && r.SubTab == "" {
+	if r.Tab != "" && r.SubTab == "" && !r.noSubTab {
 		subs, err := c.TabChildren(ctx, r.Tab)
 		if err != nil {
 			return nil, api.MapError(err)
@@ -605,6 +607,7 @@ func newListCmd(a *App) *cobra.Command {
 		Short: "查看实时或历史榜单",
 		Example: `  rebang list --tab weibo
   rebang list --tab weibo,zhihu,baidu -n 15 --brief -o json   # 一次看多个平台
+  rebang list --tab top-tech,top-fin --sub-tab weekly -n 15 --brief -o json   # 多个综合热榜的周榜
   rebang list --tab github --sub-tab python -n 10
   rebang list --node <NODE> -o md
   rebang list --tab top --exclude douyin,bilibili

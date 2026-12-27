@@ -204,6 +204,8 @@ type harness struct {
 	api    *fakeAPI
 	srv    *httptest.Server
 	opened []string
+	// now 不为零时固定命令看到的当前时间。
+	now time.Time
 }
 
 func newHarness(t *testing.T) *harness {
@@ -229,6 +231,9 @@ func (h *harness) run(tty bool, args ...string) (string, string, int) {
 		OpenURL: func(u string) error { h.opened = append(h.opened, u); return nil },
 		Now:     time.Now,
 		Sleep:   func(context.Context, time.Duration) error { return nil },
+	}
+	if !h.now.IsZero() {
+		a.Now = func() time.Time { return h.now }
 	}
 	code := Execute(a, args)
 	return out.String(), errb.String(), code
@@ -592,6 +597,12 @@ func TestFollowing(t *testing.T) {
 	var v FollowingResult
 	decode(t, out, &v)
 	if code != 0 || v.Nodes[0].NodeID != "n1" || v.Tabs == nil {
+		t.Fatal(out)
+	}
+	out, _, code = h.run(false, "following", "--brief")
+	var b BriefFollowingResult
+	decode(t, out, &b)
+	if code != 0 || b.Nodes[0].NodeID != "n1" || b.Tabs == nil || strings.Contains(out, "source_website") {
 		t.Fatal(out)
 	}
 }

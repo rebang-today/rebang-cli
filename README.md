@@ -73,6 +73,7 @@ rebang auth login           # 可选：登录后可用搜索、历史榜单、AI
 rebang list --tab zhihu     # 知乎热榜（无需登录）
 rebang list --tab weibo --date 2026-12-20 --hour 9   # 那天 9 点的微博热搜（需登录）
 rebang search 大模型        # 搜索（需登录）
+rebang trend 大模型         # 上过几次热榜、名次在涨还是在跌（需登录）
 rebang summary <item_key>   # 条目的 AI 总结（需登录，仅会员；item_key 来自 list -o json）
 rebang skill install        # 把 Skill 装进本机的 Agent
 ```
@@ -108,11 +109,12 @@ rebang skill install        # 把 Skill 装进本机的 Agent
 | `menus` | 菜单列表 |
 | `tabs --menu <id\|key\|名称>` / `tabs --all` | 菜单下的 Tab 与二级 Tab；`--all` 列出全部菜单的 Tab |
 | `nodes --menu <…>` / `nodes --tab <key>` | 节点（榜单）列表 |
-| `list --node <id>` / `list --tab <key> [--sub-tab <key>]` | 榜单，`-n` 指定条数（默认 30）；综合热榜可用 `--exclude <key>` 排除来源（需登录） |
+| `list --node <id>` / `list --tab <key>[,<key>…] [--sub-tab <key>]` | 榜单，`-n` 指定条数（默认 30）；综合热榜可用 `--exclude <key>` 排除来源（需登录） |
 | `list … --date <YYYY-MM-DD> [--hour <0~23>]` | 历史榜单：北京时间该整点展示的内容（需登录）；省略 `--hour` 时今天取最近整点，过去的日期取 23 点 |
 | `search <关键词> [--days N] [--source key \| --exclude key] [--sort latest] [-n N]` | 搜索（需登录），非会员可搜近 1~3 天，可筛选来源、按时间排序 |
+| `trend <关键词> [--days N] [--tab key] [-n N]` | 话题的上榜次数与名次走势（需登录），`--days` 默认 3，更长需会员 |
 | `summary <item_key>` | 条目的 AI 总结（需登录，仅会员）；item_key 来自 `list`、`search` 的 JSON |
-| `following` | 我的关注（需登录） |
+| `following [--brief]` | 我的关注（需登录） |
 | `open <链接或序号> [--node/--tab …] [--exclude key] [--date … --hour …] [--print] [--mobile]` | 用浏览器打开 |
 | `auth login \| logout \| status` | 登录、退出、查看状态 |
 | `account` | 账号与会员状态 |

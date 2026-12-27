@@ -46,6 +46,10 @@ JSON：`id`、`email`、`email_bound`、`created_at`、`is_member`、`member_exp
 
 用户在网站上关注的榜单，需要登录。
 
-JSON：`nodes[]`（关注的节点：`node_id`、`name`、`subtitle`…）与 `tabs[]`（关注的 Tab：`key`、`name`、`child`）。
+```bash
+rebang following --brief -o json   # 加 --brief 只返回 ID 与名称，关注较多时不会被截断
+```
 
-用户说“看看我关注的榜单”时，先取 `following`，再对每个节点或 Tab 调用 `list`。这里只有榜单；用户问网站上的内容监控时，告诉用户命令行不提供，请在网站上查看。
+JSON：`nodes[]`（关注的节点：`node_id`、`name`、`subtitle`…）与 `tabs[]`（关注的 Tab：`key`、`name`、`child`）。加 `--brief` 时节点只有 `node_id`、`name`、`subtitle`（说明是哪个分榜），Tab 只有 `key`、`name`。
+
+用户说“看看我关注的榜单”时，先取 `following --brief`。关注得多时不要全部查：按用户的问题或名称挑 6 个以内最相关的，每个取 8 条左右，Tab 用一条 `list --tab a,b,c`，节点用 `list --node <ID>`（几条命令用 `;` 连成一次执行），并说明这次看了哪些。这里只有榜单；用户问网站上的内容监控时，告诉用户命令行不提供，请在网站上查看。

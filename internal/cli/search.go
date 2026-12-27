@@ -81,6 +81,8 @@ type SearchFilter struct {
 	Sources []string
 	Exclude []string
 	Sort    string
+	// enough 不为 nil 时，已读取的条目满足条件就不再翻页。
+	enough func([]SearchResultItem) bool
 }
 
 // DoSearch 执行搜索并按 limit 翻页。
@@ -138,7 +140,7 @@ func DoSearch(ctx context.Context, c *api.Client, query string, days int, f Sear
 		}
 		// 当页因触达 --limit 提前截断仍有未消费条目时，保留 has_more = true。
 		res.HasMore = p.HasMore || consumed < len(p.List)
-		if !p.HasMore || len(res.Items) >= limit || len(p.List) == 0 {
+		if !p.HasMore || len(res.Items) >= limit || len(p.List) == 0 || (f.enough != nil && f.enough(res.Items)) {
 			break
 		}
 	}

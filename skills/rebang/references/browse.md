@@ -66,8 +66,8 @@ rebang list --tab weibo --date 2026-12-20 --hour 9 -o json   # 历史榜单（�
 
 | 参数 | 说明 |
 | --- | --- |
-| `--tab <KEY>[,<KEY>…]` | 一级 Tab。用逗号分隔可一次看多个平台，最多 8 个，不能与 `--sub-tab`、`--exclude` 同用 |
-| `--sub-tab <KEY>` | 二级 Tab，配合 `--tab`；不指定时使用默认分榜 |
+| `--tab <KEY>[,<KEY>…]` | 一级 Tab。用逗号分隔可一次看多个平台，最多 8 个，不能与 `--exclude` 同用 |
+| `--sub-tab <KEY>` | 二级 Tab，配合 `--tab`；不指定时使用默认分榜。一次看多个平台时对每个平台都生效，适合 `--tab top-tech,top-fin --sub-tab weekly`；没有这个分榜的平台，那一项为 `error` |
 | `--node <NODE_ID>` | 节点，与 `--tab` 二选一 |
 | `--exclude <KEY>` | 只用于综合热榜（`--tab top` 或 `top-*`）：排除这些来源后重新排名，可重复或用逗号分隔；需要登录，未登录退出码 3 |
 | `--date <YYYY-MM-DD>` | 历史榜单的日期（北京时间），见下文；需要登录，不能与 `--exclude` 同用 |

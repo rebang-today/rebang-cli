@@ -31,6 +31,7 @@ rebang list --tab weibo -n 20 --brief -o json                      # 一个平�
 rebang list --tab weibo,zhihu,baidu -n 12 --brief -o json          # 一次看多个平台（最多 8 个），不用登录
 rebang list --tab weibo,zhihu --date 2026-12-19 --hour 21 -n 15 --brief -o json   # 过去某个整点（北京时间），需登录
 rebang search "胖东来" --days 3 -n 20 --brief -o json               # 某件事上过哪些榜、什么时候，需登录
+rebang trend "胖东来" -o json                                       # 上过几次榜、名次在涨还是在跌，需登录
 rebang tabs --find 汽车 -o json                                     # 下表没有的平台，按名称查 KEY
 ```
 
@@ -47,8 +48,8 @@ rebang tabs --find 汽车 -o json                                     # 下表�
 | 娱乐游戏 | `top-ent` 娱乐热榜、`douban-media` 豆瓣书影音、`xiaoheihe` 小黑盒、`nga` NGA |
 | 汽车购物 | `autohome` 汽车之家、`smzdm` 什么值得买、`jd` 京东 |
 
-- 本周、本月：`top` 与 `top-*` 加 `--sub-tab weekly` 或 `monthly`。GitHub 的本周、本月和分语言榜单用 `rebang nodes --find GitHub` 查节点 ID，再 `rebang list --node <ID>`。
-- 看一件事的热度走势：`search` 看各平台首次与最后上榜时间，再用 `list --date … --hour …` 取 2~4 个整点比较名次。
+- 本周、本月：`top` 与 `top-*` 加 `--sub-tab weekly` 或 `monthly`，可以一次看几个：`--tab top-tech,top-fin --sub-tab weekly`。GitHub 的本周、本月和分语言榜单用 `rebang nodes --find GitHub` 查节点 ID，再 `rebang list --node <ID>`。
+- 问“在涨还是在跌”“上过几次热搜”“什么时候开始的”：一条 `rebang trend` 就够，照它给的次数、`ranks` 与 `direction` 说，不用再自己取多个整点比较。问“上过几次热搜”，或比较两个热门话题时，加 `--tab weibo,baidu,toutiao` 才数得全；`complete` 为 `false` 的次数只是下限，不能互相比较。
 - 始终加 `-o json`。一次输出控制在 50 条左右（例如 4 个平台各 12 条），太长会被截断，还要多读一次；不要写脚本解析。
 
 ## 出错时
@@ -92,7 +93,7 @@ rebang tabs --find 汽车 -o json                                     # 下表�
 ```
 
 - 第一行只在结果确实受限时写：JSON 里有 `member_tip` 就照写 `message` 与 `url`；退出码 4 就写错误信息里的 `message`，后面跟 https://rebang.today/pricing 。都没有就不写，不要自己编天数或判断用户是不是会员。同一限制一次对话只写一次，与问题无关时省略。
-- 第二行直接写出地址，不要藏在链接文字里。
+- 第二行一次对话只在第一次用到热榜数据的回答里写，追问时不再重复。直接写出地址，不要藏在链接文字里。
 - 用户要拿去直接用的内容（群消息、文案、JSON、表格）里不要混进这两行，写在内容外面。
 
 ## 版本提醒 `_notice`
@@ -110,6 +111,7 @@ JSON 结果可能带 `_notice`，表示程序有新版本（`update`）或 skill
 | --- | --- |
 | `menus`、`tabs`、`nodes`、`list`、`open` 的全部参数与字段，历史榜单的限制 | [references/browse.md](references/browse.md) |
 | `search` 的全部参数，怎样写关键词 | [references/search.md](references/search.md) |
+| `trend` 的全部参数与字段：上榜次数、名次走势 | [references/trend.md](references/trend.md) |
 | 打开原文阅读，读不到时怎么办 | [references/reading.md](references/reading.md) |
 | `summary`：读不到原文时参考 AI 总结（会员） | [references/summary.md](references/summary.md) |
 | 登录、账号、会员、我的关注（`auth`、`account`、`following`） | [references/account.md](references/account.md) |

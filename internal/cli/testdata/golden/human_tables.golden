@@ -51,6 +51,7 @@ JSON 输出时，有新版本或已安装的 Agent Skill 版本不一致会在�
   nodes        列出可直接查看的榜单节点
   list         查看实时或历史榜单
   search       搜索热榜条目
+  trend        话题的上榜次数与名次走势（需登录）
   summary      查看条目的 AI 总结
   following    我的关注（需登录）
   open         用浏览器打开条目
@@ -82,6 +83,7 @@ $ rebang list --help
 示例：
   rebang list --tab weibo
   rebang list --tab weibo,zhihu,baidu -n 15 --brief -o json   # 一次看多个平台
+  rebang list --tab top-tech,top-fin --sub-tab weekly -n 15 --brief -o json   # 多个综合热榜的周榜
   rebang list --tab github --sub-tab python -n 10
   rebang list --node <NODE> -o md
   rebang list --tab top --exclude douyin,bilibili
@@ -95,7 +97,7 @@ $ rebang list --help
       --hour string       历史榜单的整点 0~23，省略时今天取最近整点、过去的日期取 23 点
   -n, --limit int         最多返回条数（1~500）（默认 30）
       --node string       节点 ID（rebang nodes 查看）
-      --sub-tab string    二级 Tab 的 KEY
+      --sub-tab string    二级 Tab 的 KEY；一次看多个平台时对每个平台都生效
       --tab string        一级 Tab 的 KEY；用逗号分隔可一次看多个平台（最多 8 个）
 
 全局参数：
