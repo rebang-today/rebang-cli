@@ -29,7 +29,7 @@ rebang 给出网页搜索拿不到的东西：各平台此刻的真实名次与�
 ```bash
 rebang list --tab weibo -n 20 --brief -o json                      # 一个平台的实时榜单，不用登录
 rebang list --tab weibo,zhihu,baidu -n 12 --brief -o json          # 一次看多个平台（最多 8 个），不用登录
-rebang list --tab weibo,zhihu --date 2026-12-19 --hour 21 -n 15 --brief -o json   # 过去某个整点（北京时间），需登录
+rebang list --tab weibo,zhihu --date <YYYY-MM-DD> --hour 21 -n 15 --brief -o json   # 过去某个整点（北京时间），需登录，非会员近 3 天
 rebang search "胖东来" --days 3 -n 20 --brief -o json               # 某件事上过哪些榜、什么时候，需登录
 rebang trend "胖东来" -o json                                       # 上过几次榜、名次在涨还是在跌，需登录
 rebang tabs --find 汽车 -o json                                     # 下表没有的平台，按名称查 KEY

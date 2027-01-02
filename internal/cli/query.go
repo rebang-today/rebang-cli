@@ -427,7 +427,7 @@ func addListTargetFlags(cmd *cobra.Command, t *listTarget, tabUsage string) {
 	cmd.Flags().StringVar(&t.tab, "tab", "", tabUsage)
 	cmd.Flags().StringVar(&t.subTab, "sub-tab", "", "二级 Tab 的 KEY；一次看多个平台时对每个平台都生效")
 	cmd.Flags().StringSliceVar(&t.exclude, "exclude", nil, "综合热榜排除的来源（Tab KEY），可重复或用逗号分隔；需要登录")
-	cmd.Flags().StringVar(&t.date, "date", "", "查看历史榜单的日期 YYYY-MM-DD（北京时间）；需要登录")
+	cmd.Flags().StringVar(&t.date, "date", "", "查看历史榜单的日期 YYYY-MM-DD（北京时间）；需要登录，较早的日期需要会员")
 	cmd.Flags().StringVar(&t.hour, "hour", "", "历史榜单的整点 0~23，省略时今天取最近整点、过去的日期取 23 点")
 }
 
@@ -611,7 +611,7 @@ func newListCmd(a *App) *cobra.Command {
   rebang list --tab github --sub-tab python -n 10
   rebang list --node <NODE> -o md
   rebang list --tab top --exclude douyin,bilibili
-  rebang list --tab weibo --date 2026-12-20 --hour 9`,
+  rebang list --tab weibo --hour 8   # 今天 8 点的榜单，加 --date 看其他日期`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := t.validate(a.Now()); err != nil {

@@ -61,7 +61,7 @@ rebang list --tab weibo,zhihu,baidu -n 15 --brief -o json   # 一次看多个平
 rebang list --tab github --sub-tab python -n 10 -o json
 rebang list --node <NODE_ID> -o json
 rebang list --tab top --exclude douyin,bilibili -o json   # 综合热榜排除来源（需登录）
-rebang list --tab weibo --date 2026-12-20 --hour 9 -o json   # 历史榜单（需登录）
+rebang list --tab weibo --date <YYYY-MM-DD> --hour 9 -o json   # 历史榜单（需登录，非会员近 3 天）
 ```
 
 | 参数 | 说明 |
@@ -70,7 +70,7 @@ rebang list --tab weibo --date 2026-12-20 --hour 9 -o json   # 历史榜单（�
 | `--sub-tab <KEY>` | 二级 Tab，配合 `--tab`；不指定时使用默认分榜。一次看多个平台时对每个平台都生效，适合 `--tab top-tech,top-fin --sub-tab weekly`；没有这个分榜的平台，那一项为 `error` |
 | `--node <NODE_ID>` | 节点，与 `--tab` 二选一 |
 | `--exclude <KEY>` | 只用于综合热榜（`--tab top` 或 `top-*`）：排除这些来源后重新排名，可重复或用逗号分隔；需要登录，未登录退出码 3 |
-| `--date <YYYY-MM-DD>` | 历史榜单的日期（北京时间），见下文；需要登录，不能与 `--exclude` 同用 |
+| `--date <YYYY-MM-DD>` | 历史榜单的日期（北京时间），见下文；需要登录，非会员可看近 3 天（含今天），更早的需要会员；不能与 `--exclude` 同用 |
 | `--hour <0~23>` | 历史榜单的整点（北京时间）。省略时今天取最近的整点，过去的日期取 23 点；只给 `--hour` 表示今天 |
 | `-n, --limit <N>` | 最多返回条数，1~500，默认 30 |
 | `--brief` | 精简 JSON：条目只保留 `rank`、`title`、`heat`、`label`、`url`，每条一行，链接中的汉字不编码。多数情况都该用；实时榜单不含 `checked_at` 与 `next_refresh_at`。需要 `desc`、`mobile_url` 或 `item_key` 时不要加 |

@@ -87,11 +87,11 @@ $ rebang list --help
   rebang list --tab github --sub-tab python -n 10
   rebang list --node <NODE> -o md
   rebang list --tab top --exclude douyin,bilibili
-  rebang list --tab weibo --date 2026-12-20 --hour 9
+  rebang list --tab weibo --hour 8   # 今天 8 点的榜单，加 --date 看其他日期
 
 参数：
       --brief             精简 JSON：只保留排名、标题、热度与链接，每条一行；适合一次浏览多个榜单
-      --date string       查看历史榜单的日期 YYYY-MM-DD（北京时间）；需要登录
+      --date string       查看历史榜单的日期 YYYY-MM-DD（北京时间）；需要登录，较早的日期需要会员
       --exclude strings   综合热榜排除的来源（Tab KEY），可重复或用逗号分隔；需要登录
   -h, --help              显示帮助
       --hour string       历史榜单的整点 0~23，省略时今天取最近整点、过去的日期取 23 点

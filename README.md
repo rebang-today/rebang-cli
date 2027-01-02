@@ -71,7 +71,7 @@ xattr -d com.apple.quarantine ./rebang
 rebang                      # 进入交互界面
 rebang auth login           # 可选：登录后可用搜索、历史榜单、AI 总结、我的关注等（SSH 等无桌面环境加 --no-browser）
 rebang list --tab zhihu     # 知乎热榜（无需登录）
-rebang list --tab weibo --date 2026-12-20 --hour 9   # 那天 9 点的微博热搜（需登录）
+rebang list --tab weibo --hour 8   # 今天 8 点的微博热搜（需登录），加 --date 看其他日期
 rebang search 大模型        # 搜索（需登录）
 rebang trend 大模型         # 上过几次热榜、名次在涨还是在跌（需登录）
 rebang summary <item_key>   # 条目的 AI 总结（需登录，仅会员；item_key 来自 list -o json）
@@ -110,7 +110,7 @@ rebang skill install        # 把 Skill 装进本机的 Agent
 | `tabs --menu <id\|key\|名称>` / `tabs --all` | 菜单下的 Tab 与二级 Tab；`--all` 列出全部菜单的 Tab |
 | `nodes --menu <…>` / `nodes --tab <key>` | 节点（榜单）列表 |
 | `list --node <id>` / `list --tab <key>[,<key>…] [--sub-tab <key>]` | 榜单，`-n` 指定条数（默认 30）；综合热榜可用 `--exclude <key>` 排除来源（需登录） |
-| `list … --date <YYYY-MM-DD> [--hour <0~23>]` | 历史榜单：北京时间该整点展示的内容（需登录）；省略 `--hour` 时今天取最近整点，过去的日期取 23 点 |
+| `list … --date <YYYY-MM-DD> [--hour <0~23>]` | 历史榜单：北京时间该整点展示的内容（需登录），非会员可看近 3 天，更早的需会员；省略 `--hour` 时今天取最近整点，过去的日期取 23 点 |
 | `search <关键词> [--days N] [--source key \| --exclude key] [--sort latest] [-n N]` | 搜索（需登录），非会员可搜近 1~3 天，可筛选来源、按时间排序 |
 | `trend <关键词> [--days N] [--tab key] [-n N]` | 话题的上榜次数与名次走势（需登录），`--days` 默认 3，更长需会员 |
 | `summary <item_key>` | 条目的 AI 总结（需登录，仅会员）；item_key 来自 `list`、`search` 的 JSON |
@@ -144,8 +144,9 @@ rebang summary "$key" -o json   # {"summary_short": "...", "detail": {...}}
 回看某个榜单在一天里的变化。支持历史的榜单，`list` 的 JSON 中 `has_history` 为 true；超出可查范围时，错误信息会说明最早能查到什么时候：
 
 ```bash
+day=2026-12-20   # 换成要看的日期，非会员可看近 3 天
 for h in 8 12 18 22; do
-  rebang list --tab weibo --date 2026-12-20 --hour $h -n 10 -o json | jq -r '"\(.hour) 点：\(.items[0].title)"'
+  rebang list --tab weibo --date $day --hour $h -n 10 -o json | jq -r '"\(.hour) 点：\(.items[0].title)"'
 done
 ```
 

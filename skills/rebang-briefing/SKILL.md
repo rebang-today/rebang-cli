@@ -24,7 +24,7 @@ rebang list --tab top-tech,top-fin --sub-tab weekly -n 15 --brief -o json # 一�
 
 - 问“这周”只用 `weekly` 的榜单加网页搜索，实时榜单代表不了一周。AI 的一周用 `top-tech` 的周榜，再以网页搜索为主。
 - 问“我关注的榜单”：先 `rebang following --brief -o json`（需登录），挑 6 个以内最相关的，每个取 `-n 8`，并说明看了哪些。
-- 其他领域：`rebang tabs --find <平台名> -o json` 查 KEY。过去某一天：加 `--date <日期> --hour <整点>`（需登录）。
+- 其他领域：`rebang tabs --find <平台名> -o json` 查 KEY。过去某一天：加 `--date <日期> --hour <整点>`（需登录，非会员近 3 天）；退出码 4 表示那天需要会员，改用网页搜索并说明。
 - 失败时：退出码 5 等 20 秒再试；其他错误重试一次。仍不行就只用网页搜索回答，并说明没有取到热榜。
 
 ## 2. 挑选
